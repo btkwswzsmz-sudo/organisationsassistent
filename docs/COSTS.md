@@ -12,9 +12,9 @@ Annahme: 1–5 Benutzer, einige tausend Vorgänge/Aufgaben, wenige GB Dokumente.
 ## Laufend (monatlich)
 | Posten | Schätzung | Annahme |
 |---|---|---|
-| Server (App + Datenbank), Hetzner Deutschland | ca. 5–15 € | kleiner Cloud-Server, 2–4 vCPU |
-| Server-Backups / Snapshots | ca. 1–3 € | |
-| Object Storage für Dateien und externe Backups | ca. 5–7 € | Mindestpaket |
+| Server Hetzner Cloud CX23 (2 vCPU, 4 GB, 40 GB) | ca. 6 € | Preis lt. Vergleichsseiten Dez. 2026, auf hetzner.com prüfen |
+| Hetzner-Server-Backups (optional) | ca. 1,20 € | +20 % des Serverpreises |
+| Storage Box BX11 (1 TB) für externe Backups | ca. 3–4 € | |
 | E-Mail-Versand (Einladungen, Passwort-Reset) | 0–10 € | EU-Anbieter |
 | **Summe ohne KI** | **ca. 12–35 €** | |
 | KI-Assistent (Text) | ca. 5–30 € | stark nutzungsabhängig, EU-Anbieter noch offen |

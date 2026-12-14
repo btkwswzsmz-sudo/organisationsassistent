@@ -1,5 +1,9 @@
 # Changelog
 
+## Unveröffentlicht
+- Server-Betrieb vorbereitet: Dockerfile, docker-compose mit PostgreSQL und Caddy (HTTPS), Firewall-Grundeinrichtung,
+  tägliche verschlüsselte Backups (restic, Storage Box), Wiederherstellungstest, Anleitung docs/DEPLOYMENT.md
+
 ## 0.4.0 – 14.12.2026
 - Dokumente (Upload, Vorschau, Suche im Inhalt, Umbenennen, Kategorien, Löschen)
 - PDF-Export eines Vorgangs mit Historie

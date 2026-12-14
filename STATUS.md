@@ -34,7 +34,10 @@
 - ✅ Passkeys (Touch ID / Face ID): einrichten, anmelden, entfernen. E2E mit virtuellem Authenticator geprüft;
   echte Prüfung mit Touch ID am Mac steht aus
 - ✅ Einstellungen: Standard-Wiedervorlageintervalle je Priorität
-- ⏳ Hosting in Deutschland, HTTPS, Backups (wartet auf Entscheidung zur Buchung)
+- ✅ Server-Paket für Hetzner vorbereitet (Docker, HTTPS über Caddy, Firewall, verschlüsselte Backups mit
+  restic, Wiederherstellungstest), siehe docs/DEPLOYMENT.md. Produktionsmodus lokal geprüft; Docker-Build konnte
+  in der Entwicklungsumgebung wegen Netzsperren nicht vollständig laufen, Prüfung erfolgt auf dem Server
+- ⏳ Hetzner-Konto, Server, Storage Box und Domain: bucht Norman selbst nach seiner Freigabe
 - ⏳ Einladungen per E-Mail (braucht E-Mail-Versanddienst), Verschlüsselung der Dateiablage auf dem Server
 
 ## Implementiert, manuell geprüft
