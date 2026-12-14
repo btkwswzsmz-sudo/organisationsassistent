@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 – 14.12.2026
+- Dokumente (Upload, Vorschau, Suche im Inhalt, Umbenennen, Kategorien, Löschen)
+- PDF-Export eines Vorgangs mit Historie
+- Anmeldung mit Touch ID / Face ID (Passkeys)
+- Einstellungen für Standard-Wiedervorlagen
+
 ## 0.3.0 – 14.12.2026
 - Stand dokumentieren und eigene Wiedervorlage je Aufgabe (ohne Abschluss), Notizen an Aufgaben
 

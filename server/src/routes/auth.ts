@@ -15,18 +15,20 @@ const loginBody = z.object({ email: z.string().max(200), password: z.string().ma
 // Ein fester Dummy-Hash, damit Anmeldeversuche mit unbekannter E-Mail gleich lange dauern.
 const dummyHash = hashPassword('dummy-password-for-timing');
 
+export const setSessionCookie = (reply: import('fastify').FastifyReply, token: string, expires: Date) =>
+  reply.setCookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: config.isProduction,
+    sameSite: 'lax',
+    path: '/',
+    expires,
+  });
+const setCookie = setSessionCookie;
+
 export async function authRoutes(app: FastifyInstance, opts: { allowRegistration: boolean; rateLimit: number }) {
   const { sql } = app;
   const limit = { config: { rateLimit: { max: opts.rateLimit, timeWindow: '1 minute' } } };
 
-  const setCookie = (reply: import('fastify').FastifyReply, token: string, expires: Date) =>
-    reply.setCookie(SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: config.isProduction,
-      sameSite: 'lax',
-      path: '/',
-      expires,
-    });
 
   app.post('/api/auth/register', limit, async (req, reply) => {
     if (!opts.allowRegistration) throw new HttpError(403, 'registration_closed', 'Registrierung ist deaktiviert');

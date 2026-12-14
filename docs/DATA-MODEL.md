@@ -15,5 +15,8 @@
 | `inbox_items` | Eingangskorb | Status neu/zugeordnet/verworfen |
 | `change_events` | Unveränderliche Historie | Herkunft, Initiator, Freigebender, Ausführender, Vorschlags-/Freigabe-/Ausführungszeit, vorher/nachher, Grund |
 
-Geplante Erweiterungen: `documents` (Etappe 2), `suggestions`/`approvals` (Etappe 4, gebunden an Datensatzversion),
-`planning_sessions`/`protocol_entries` (Etappe 3), `preferences` (Etappe 5), `calendar_accounts` (Etappe 6), `passkeys`.
+| `documents` | Dokumente | Anzeigename, Kategorie, MIME-Typ (am Inhalt erkannt), Größe, SHA-256, zufälliger Speicherschlüssel, Virenprüfstatus, extrahierter Text |
+| `passkeys`, `webauthn_challenges` | Touch ID / Face ID | nur öffentlicher Schlüssel, Zähler; Einmal-Challenges mit Ablauf |
+
+Geplante Erweiterungen: `suggestions`/`approvals` (Etappe 4, gebunden an Datensatzversion),
+`planning_sessions`/`protocol_entries` (Etappe 3), `preferences` (Etappe 5), `calendar_accounts` (Etappe 6).

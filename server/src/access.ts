@@ -20,7 +20,7 @@ export async function requireRole(sql: Sql, userId: string, workspaceId: string,
   return role;
 }
 
-type ScopedTable = 'cases' | 'tasks' | 'contacts' | 'inbox_items' | 'notes';
+type ScopedTable = 'cases' | 'tasks' | 'contacts' | 'inbox_items' | 'notes' | 'documents';
 
 /** Lädt einen Datensatz und prüft die Rolle im zugehörigen Arbeitsbereich. */
 export async function loadScoped<T extends { workspaceId: string }>(

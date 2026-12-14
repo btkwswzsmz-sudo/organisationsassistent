@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from '../src/db.js';
-import { setup, user } from './helpers.js';
+import { makePdf, multipart, setup, user } from './helpers.js';
 import { addLocal } from '../src/time.js';
 
 let app: FastifyInstance;
@@ -352,5 +352,141 @@ describe('Stand dokumentieren und eigene Wiedervorlage', () => {
     const today = (await a.get('/api/today')).body;
     expect(today.checkIns.map((x: any) => x.id)).toContain(t.id);
     expect(today.checkIns[0].lastNote.body).toBe('Unterlagen angefordert');
+  });
+});
+
+describe('Dokumente', () => {
+  const upload = (cookie: string, fields: Record<string, string>, files: Array<{ name: string; data: Buffer }>) => {
+    const m = multipart(fields, files);
+    return app.inject({ method: 'POST', url: '/api/documents', headers: { cookie, ...m.headers }, payload: m.payload });
+  };
+
+  it('PDF hochladen, Vorschau, Volltextsuche, Umbenennen, Löschen mit Historie', async () => {
+    const a = await user(app, 'Doku');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Hausrat' })).body;
+    const pdf = await makePdf('Versicherungsschein Hausratversicherung Policennummer TEST-98765');
+    const r = await upload(a.cookie, { workspaceId: a.workspaces.privat, caseId: c.id, category: 'Vertrag' }, [{ name: 'police.pdf', data: pdf }]);
+    expect(r.statusCode).toBe(201);
+    const doc = r.json()[0];
+    expect(doc.mimeType).toBe('application/pdf');
+    expect(doc.scanStatus).toBe('nicht_geprueft');
+
+    const f = await app.inject({ method: 'GET', url: `/api/documents/${doc.id}/file`, headers: { cookie: a.cookie } });
+    expect(f.statusCode).toBe(200);
+    expect(f.headers['content-type']).toBe('application/pdf');
+    expect(f.headers['content-disposition']).toMatch(/^inline/);
+    expect(f.headers['x-content-type-options']).toBe('nosniff');
+    expect(f.rawPayload.equals(pdf)).toBe(true);
+
+    const s = (await a.get('/api/search?q=Policennummer')).body;
+    expect(s.some((x: any) => x.kind === 'document' && x.id === doc.id)).toBe(true);
+
+    const cd = (await a.get(`/api/cases/${c.id}`)).body;
+    expect(cd.documents[0].name).toBe('police.pdf');
+
+    const ren = await a.patch(`/api/documents/${doc.id}`, { version: 1, name: 'Hausrat-Police 2026.pdf' });
+    expect(ren.status).toBe(200);
+    expect((await a.del(`/api/documents/${doc.id}`)).status).toBe(200);
+    const h = (await a.get(`/api/cases/${c.id}/history`)).body.map((e: any) => e.action);
+    expect(h).toEqual(expect.arrayContaining(['upload', 'update', 'delete']));
+    const gone = await app.inject({ method: 'GET', url: `/api/documents/${doc.id}/file`, headers: { cookie: a.cookie } });
+    expect(gone.statusCode).toBe(404);
+  });
+
+  it('unzulässige Dateitypen werden am Inhalt erkannt und abgelehnt', async () => {
+    const a = await user(app, 'DokuTyp');
+    const fake = Buffer.from('MZ\x90\x00 dies ist eine ausführbare Datei'); // .exe mit PDF-Endung
+    const r = await upload(a.cookie, { workspaceId: a.workspaces.privat }, [{ name: 'rechnung.pdf', data: fake }]);
+    expect(r.statusCode).toBe(415);
+    const txt = await upload(a.cookie, { workspaceId: a.workspaces.privat }, [{ name: 'notiz.txt', data: Buffer.from('Hallo Welt äöü') }]);
+    expect(txt.statusCode).toBe(201);
+  });
+
+  it('fremde Dokumente sind weder sichtbar noch abrufbar, Leser dürfen nicht löschen', async () => {
+    const a = await user(app, 'DokA');
+    const b = await user(app, 'DokB');
+    const pdf = await makePdf('Vertraulich');
+    const doc = (await upload(a.cookie, { workspaceId: a.workspaces.privat }, [{ name: 'geheim.pdf', data: pdf }])).json()[0];
+    const f = await app.inject({ method: 'GET', url: `/api/documents/${doc.id}/file`, headers: { cookie: b.cookie } });
+    expect(f.statusCode).toBe(404);
+    expect((await b.get('/api/search?q=geheim')).body).toEqual([]);
+    expect((await upload(b.cookie, { workspaceId: a.workspaces.privat }, [{ name: 'x.pdf', data: pdf }])).statusCode).toBe(404);
+
+    const shared = (await a.post('/api/workspaces', { name: 'Team', kind: 'gemeinsam' })).body;
+    const bEmail = (await b.get('/api/auth/me')).body.email;
+    await a.post(`/api/workspaces/${shared.id}/members`, { email: bEmail, role: 'reader' });
+    const sd = (await upload(a.cookie, { workspaceId: shared.id }, [{ name: 'team.pdf', data: pdf }])).json()[0];
+    expect((await app.inject({ method: 'GET', url: `/api/documents/${sd.id}/file`, headers: { cookie: b.cookie } })).statusCode).toBe(200);
+    expect((await b.del(`/api/documents/${sd.id}`)).status).toBe(403);
+  });
+});
+
+describe('Virenprüfung', () => {
+  it('erkannte Schadsoftware wird nicht gespeichert, saubere Dateien als geprüft markiert', async () => {
+    process.env.CLAMSCAN_CMD = new URL('./fixtures/fake-clamscan.sh', import.meta.url).pathname;
+    const a = await user(app, 'Virus');
+    const send = (name: string, data: Buffer) => {
+      const m = multipart({ workspaceId: a.workspaces.privat }, [{ name, data }]);
+      return app.inject({ method: 'POST', url: '/api/documents', headers: { cookie: a.cookie, ...m.headers }, payload: m.payload });
+    };
+    const bad = await send('test.txt', Buffer.from('X5O EICAR-STANDARD-ANTIVIRUS-TEST-FILE'));
+    expect(bad.statusCode).toBe(422);
+    const good = await send('ok.txt', Buffer.from('harmlos'));
+    expect(good.json()[0].scanStatus).toBe('sauber');
+    const [{ count }] = await sql`SELECT count(*)::int FROM documents WHERE name = 'test.txt'`;
+    expect(count).toBe(0);
+    delete process.env.CLAMSCAN_CMD;
+  });
+});
+
+describe('PDF-Export', () => {
+  it('exportiert Vorgang mit Historie als PDF, nur für Berechtigte', async () => {
+    const a = await user(app, 'Export');
+    const b = await user(app, 'ExportB');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Grundstückskauf Müller', description: 'Notartermin vorbereiten' })).body;
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, caseId: c.id, title: 'Notar anrufen' })).body;
+    await a.post(`/api/tasks/${t.id}/progress`, { version: 1, note: 'Nicht erreicht', followUpAt: days(1) });
+    const r = await app.inject({ method: 'GET', url: `/api/cases/${c.id}/export.pdf`, headers: { cookie: a.cookie } });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe('application/pdf');
+    expect(r.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    const { extractText, getDocumentProxy } = await import('unpdf');
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(r.rawPayload)), { mergePages: true });
+    expect(text).toContain('Grundstückskauf Müller');
+    expect(text).toContain('Nicht erreicht');
+    expect(text).toContain('Historie');
+    expect((await app.inject({ method: 'GET', url: `/api/cases/${c.id}/export.pdf`, headers: { cookie: b.cookie } })).statusCode).toBe(404);
+  });
+});
+
+describe('Passkeys', () => {
+  it('Registrierung nur angemeldet, Challenges einmalig, ungültige Antworten abgelehnt', async () => {
+    expect((await app.inject({ method: 'POST', url: '/api/passkeys/register/options', payload: {} })).statusCode).toBe(401);
+    const a = await user(app, 'Passkey');
+    const o = await a.post('/api/passkeys/register/options', {});
+    expect(o.status).toBe(200);
+    expect(o.body.options.rp.id).toBe('localhost');
+    expect(o.body.options.authenticatorSelection.userVerification).toBe('required');
+    const bad = await a.post('/api/passkeys/register/verify', { challengeId: o.body.challengeId, response: { id: 'x', rawId: 'x', type: 'public-key', response: {} } });
+    expect(bad.status).toBe(400);
+    // Challenge ist verbraucht
+    const again = await a.post('/api/passkeys/register/verify', { challengeId: o.body.challengeId, response: {} });
+    expect(again.status).toBe(400);
+
+    const lo = await app.inject({ method: 'POST', url: '/api/auth/passkey/options', payload: {} });
+    expect(lo.statusCode).toBe(200);
+    const lv = await app.inject({ method: 'POST', url: '/api/auth/passkey/verify', payload: { challengeId: lo.json().challengeId, response: { id: 'unbekannt' } } });
+    expect(lv.statusCode).toBe(401);
+  });
+});
+
+describe('Einstellungen', () => {
+  it('Standardintervalle ändern sich und wirken auf Vorschläge', async () => {
+    const a = await user(app, 'Settings');
+    expect((await a.get('/api/settings')).body.followupDays.normal).toBe(7);
+    expect((await a.patch('/api/settings', { followupDays: { kritisch: 1, hoch: 2, normal: 10, niedrig: 30 } })).status).toBe(200);
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'x', type: 'rueckfrage' })).body;
+    expect((await a.get(`/api/tasks/${t.id}/followup-suggestion`)).body.days).toBe(10);
+    expect((await a.patch('/api/settings', { timeZone: 'Mars/Olympus' })).status).toBe(400);
   });
 });

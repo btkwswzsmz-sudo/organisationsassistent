@@ -6,6 +6,7 @@ import { HttpError } from '../errors.js';
 import { diff, recordChange } from '../history.js';
 import { idParams, priority, uuid } from './util.js';
 import { lastNoteSql } from './tasks.js';
+import { DOC_COLUMNS } from './documents.js';
 
 type CaseRow = {
   id: string; workspaceId: string; title: string; status: string; version: number; closedAt: Date | null;
@@ -96,7 +97,7 @@ export async function caseRoutes(app: FastifyInstance) {
   app.get('/api/cases/:id', async (req) => {
     const { id } = idParams.parse(req.params);
     const c = await loadScoped<CaseRow>(sql, 'cases', id, req.user.id, 'reader');
-    const [tasks, contacts, notes, links, workspace] = await Promise.all([
+    const [tasks, contacts, notes, links, workspace, documents] = await Promise.all([
       sql`SELECT t.*, u.display_name AS assignee_name, k.name AS contact_name, ${lastNoteSql(sql)}
           FROM tasks t LEFT JOIN users u ON u.id = t.assignee_user_id LEFT JOIN contacts k ON k.id = t.contact_id
           WHERE t.case_id = ${id}
@@ -110,6 +111,8 @@ export async function caseRoutes(app: FastifyInstance) {
           JOIN cases c2 ON c2.id = CASE WHEN l.case_id = ${id} THEN l.linked_case_id ELSE l.case_id END
           WHERE l.case_id = ${id} OR l.linked_case_id = ${id}`,
       sql`SELECT id, name, kind FROM workspaces WHERE id = ${c.workspaceId}`,
+      sql`SELECT ${DOC_COLUMNS(sql)} FROM documents d JOIN users u ON u.id = d.uploaded_by
+          WHERE d.case_id = ${id} ORDER BY d.created_at DESC`,
     ]);
     const { _role, ...rest } = c;
     return {
@@ -120,6 +123,7 @@ export async function caseRoutes(app: FastifyInstance) {
       contacts,
       notes,
       links,
+      documents,
     };
   });
 

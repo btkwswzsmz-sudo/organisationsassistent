@@ -1,6 +1,6 @@
-# Status (14.12.2026)
+# Status (14.12.2026, Version 0.4.0)
 
-## Implementiert und automatisiert getestet (25 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (32 API-Tests, alle grün)
 - Registrierung/Anmeldung (Argon2id, sichere Sitzungs-Cookies, Rate-Limit, Schutz vor Fremd-Ursprung)
 - Getrennte Bereiche privat/geschäftlich/gemeinsam; private Bereiche nicht teilbar; Rollen
   Eigentümer/Admin/Bearbeiter/Leser; letzter Eigentümer geschützt
@@ -26,6 +26,17 @@
   Wiedervorlage mit Uhrzeit (Schnellwahl z. B. „Heute 12:00“), ohne abzuschließen. Verbindliche Fristen bleiben
   unverändert. Die Notiz erscheint an der Aufgabe und im Vorgang. Nach Ablauf der Wiedervorlage fragt „Heute“ nach.
 
+## Etappe 2 (in Arbeit)
+- ✅ Dokumente: Upload (mehrere, max. 50 MB), Typprüfung am Inhalt, optionale Virenprüfung (ClamAV, sonst
+  sichtbar „nicht virengeprüft“), Vorschau (PDF, Bild, Audio, Text), Download, Umbenennen, Kategorie, Löschen
+  (hochladende Person oder Admin), Volltextsuche in PDF/Word/Text, Historie
+- ✅ PDF-Export eines Vorgangs mit Aufgaben, Notizen, Ansprechpartnern, Dokumentenliste und Historie
+- ✅ Passkeys (Touch ID / Face ID): einrichten, anmelden, entfernen. E2E mit virtuellem Authenticator geprüft;
+  echte Prüfung mit Touch ID am Mac steht aus
+- ✅ Einstellungen: Standard-Wiedervorlageintervalle je Priorität
+- ⏳ Hosting in Deutschland, HTTPS, Backups (wartet auf Entscheidung zur Buchung)
+- ⏳ Einladungen per E-Mail (braucht E-Mail-Versanddienst), Verschlüsselung der Dateiablage auf dem Server
+
 ## Implementiert, manuell geprüft
 - Web-App (PWA) für iPhone und Mac: Heute, Themen, Vorgangsdetail, Eingangskorb, Warteliste,
   Ansprechpartner, Suche, Arbeitsbereiche/Mitglieder, Schnellerfassung, hell/dunkel.
@@ -33,7 +44,7 @@
 
 ## Noch nicht vorhanden (bewusst, nicht simuliert)
 - Planung und Assistent sind als „noch nicht verfügbar“ gekennzeichnet
-- Dokumente, Audio-Datei-Upload, Echtzeitgespräche, Sprachausgabe, Push, Passkeys, KI, Kalender, Backups, Hosting
+- Echtzeitgespräche, Sprachausgabe, Push, KI, Kalender, Backups, Hosting
 - Echte iPhone-Prüfung (Safari/Home-Bildschirm) steht aus
 
 ## Extern blockiert / Entscheidungen offen

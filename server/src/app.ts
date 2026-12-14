@@ -19,6 +19,10 @@ import { inboxRoutes } from './routes/inbox.js';
 import { todayRoutes } from './routes/today.js';
 import { searchRoutes } from './routes/search.js';
 import { speechRoutes } from './routes/speech.js';
+import { documentRoutes } from './routes/documents.js';
+import { exportRoutes } from './routes/export.js';
+import { passkeyRoutes } from './routes/passkeys.js';
+import { settingsRoutes } from './routes/settings.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -37,7 +41,7 @@ export interface AppOptions {
   authRateLimit?: number;
 }
 
-const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/register']);
+const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/register', '/api/auth/passkey/options', '/api/auth/passkey/verify']);
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
@@ -104,6 +108,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(todayRoutes);
   await app.register(searchRoutes);
   await app.register(speechRoutes);
+  await app.register(documentRoutes);
+  await app.register(exportRoutes);
+  await app.register(settingsRoutes);
+  await app.register(passkeyRoutes, { rateLimit: opts.authRateLimit ?? 10 });
 
   // In Produktion liefert der Server die gebaute Web-App aus.
   const webDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');

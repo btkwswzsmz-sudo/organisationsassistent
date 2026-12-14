@@ -31,6 +31,11 @@ export async function searchRoutes(app: FastifyInstance) {
         FROM notes n LEFT JOIN cases c ON c.id = n.case_id LEFT JOIN tasks t ON t.id = n.task_id, query
         WHERE n.workspace_id = ANY(${ws}::uuid[]) AND (n.search @@ query.tsq OR n.body ILIKE ${like})
         UNION ALL
+        SELECT 'document', d.id, d.name, d.case_id, d.workspace_id,
+          ts_headline('german', left(d.extracted_text, 20000), query.tsq, 'MaxWords=20, MinWords=5'),
+          ts_rank(d.search, query.tsq) + (CASE WHEN d.name ILIKE ${like} THEN 1 ELSE 0 END)
+        FROM documents d, query WHERE d.workspace_id = ANY(${ws}::uuid[]) AND (d.search @@ query.tsq OR d.name ILIKE ${like})
+        UNION ALL
         SELECT 'contact', k.id, k.name, NULL, k.workspace_id, k.organisation,
           ts_rank(k.search, query.tsq) + (CASE WHEN k.name ILIKE ${like} THEN 1 ELSE 0 END)
         FROM contacts k, query WHERE k.workspace_id = ANY(${ws}::uuid[]) AND (k.search @@ query.tsq OR k.name ILIKE ${like})

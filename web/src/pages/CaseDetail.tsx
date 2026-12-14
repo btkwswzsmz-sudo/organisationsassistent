@@ -10,6 +10,7 @@ import { Dialog } from '../components/Dialog';
 import { caseStatusLabel, formatFull, priorityLabel } from '../format';
 import { CaseEditor } from './Cases';
 import { MicButton } from '../components/MicButton';
+import { DocumentSection, type Doc } from '../components/Documents';
 import { IconBack, IconEdit, IconPlus } from '../icons';
 
 interface CaseDetail {
@@ -21,6 +22,7 @@ interface CaseDetail {
   contacts: Array<{ id: string; name: string; organisation: string; email: string; phone: string; role: string }>;
   notes: Array<{ id: string; kind: string; body: string; createdAt: string; author: string; taskId: string | null; taskTitle: string | null }>;
   links: Array<{ id: string; title: string; status: string }>;
+  documents: Doc[];
 }
 
 export function CaseDetailPage() {
@@ -74,6 +76,9 @@ export function CaseDetailPage() {
       </div>
       {c.description && <p style={{ whiteSpace: 'pre-wrap' }}>{c.description}</p>}
       <p className="muted" style={{ fontSize: '0.85rem' }}>Angelegt {formatFull(c.createdAt)} · zuletzt aktualisiert {formatFull(c.updatedAt)}</p>
+      <div className="wrap" style={{ marginBottom: 8 }}>
+        <a className="btn small" href={`/api/cases/${c.id}/export.pdf`}>Als PDF exportieren</a>
+      </div>
       {canEdit && (
         <div className="wrap">
           {(c.status === 'aktiv' || c.status === 'ruhend') && <>
@@ -108,6 +113,8 @@ export function CaseDetailPage() {
           </li>
         ))}
       </ul>
+
+      <DocumentSection workspaceId={c.workspaceId} caseId={c.id} docs={c.documents} canEdit={canEdit} />
 
       <h2>Notizen & Gesprächsergebnisse</h2>
       {canEdit && (

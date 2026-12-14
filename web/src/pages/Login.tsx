@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { loginWithPasskey, passkeysSupported } from '../passkey';
 
 export function LoginPage() {
   const qc = useQueryClient();
@@ -24,6 +25,17 @@ export function LoginPage() {
       setError(err instanceof Error ? err.message : 'Fehler');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const passkey = async () => {
+    setError(null);
+    try {
+      await loginWithPasskey();
+      await qc.invalidateQueries({ queryKey: ['me'] });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!/abort|cancel|NotAllowed/i.test(msg + ((err as any)?.name ?? ''))) setError(msg || 'Anmeldung mit Passkey fehlgeschlagen');
     }
   };
 
@@ -51,7 +63,11 @@ export function LoginPage() {
             {mode === 'login' ? 'Neues Konto anlegen' : 'Ich habe schon ein Konto'}
           </button>
         </p>
-        <p className="muted" style={{ fontSize: '0.85rem' }}>Face ID / Touch ID per Passkey folgt in einer der nächsten Etappen.</p>
+        {mode === 'login' && passkeysSupported() && (
+          <button type="button" className="btn" style={{ width: '100%', marginTop: 8 }} onClick={passkey}>
+            Mit Touch ID / Face ID anmelden
+          </button>
+        )}
       </form>
     </main>
   );

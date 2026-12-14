@@ -7,15 +7,15 @@ Legende: ✅ umgesetzt (Etappe 1) · 🟡 teilweise · ⏳ geplant
 | 01 | Vision | Nutzbare App; Organisation funktioniert ohne KI | 🟡 Kern ohne KI läuft |
 | 02 | Plattform | iPhone + Mac-Browser, gemeinsame Daten, begründete Architektur | ✅ PWA, siehe ARCHITECTURE.md |
 | 03 | Bereiche & Rechte | privat/geschäftlich/gemeinsam, Gesamtübersicht, Rollen, serverseitige Rechte | ✅ (Einladung per E-Mail ⏳) |
-| 03 | Anmeldung | Passwort ✅, Passkeys/Face ID/Touch ID ⏳, MFA für Admins ⏳ | 🟡 |
-| 04 | Vorgänge | alle Felder, Verknüpfungen, Abschluss/Archiv/Reaktivierung, Historie | ✅ (Dokumente ⏳, PDF-Export ⏳) |
+| 03 | Anmeldung | Passwort ✅, Passkeys/Face ID/Touch ID ✅, MFA für Admins ⏳ | 🟡 |
+| 04 | Vorgänge | alle Felder, Verknüpfungen, Abschluss/Archiv/Reaktivierung, Historie | ✅ inkl. Dokumente und PDF-Export |
 | 04 | Ansprechpartner | zentral, mehrere Vorgänge, offene Rückfragen | ✅ |
-| 04 | Suche | berechtigungsabhängige Volltextsuche | ✅ Vorgänge, Aufgaben, Notizen, Kontakte (Dokumente ⏳) |
+| 04 | Suche | berechtigungsabhängige Volltextsuche | ✅ Vorgänge, Aufgaben, Notizen, Kontakte, Dokumentinhalte |
 | 05 | Aufgaben | 3 Typen, 7 Status, Zeitfenster, Wiederholung, Abhängigkeit, Warteliste | ✅ |
 | 05 | Fristen | verbindliche Fristen nie automatisch verschieben | ✅ |
 | 05 | Nachfragen | nach Zeitfenster aktiv nachfragen, Stand wählen, verschieben, Ergebnis | ✅ im Cockpit (Push ⏳) |
 | 05 | Wiedervorlage-Vorschläge | aus Historie/Intervallen, begründet, bestätigen/ändern/ablehnen | ✅ regelbasiert |
-| 06 | Schnellerfassung | Text ✅, Eingangskorb ✅, Sprache/Audio/Dateien ⏳, KI-Erkennung ⏳ | 🟡 |
+| 06 | Schnellerfassung | Text ✅, Eingangskorb ✅, Sprache ✅ (Whisper lokal), Dateien ✅, KI-Erkennung ⏳ | 🟡 |
 | 07 | Tagescockpit | priorisiert, Nachfragen, Überfälliges, Fristen, Wartendes | ✅ |
 | 07 | 14-Tage-Forecast | interaktive Planung mit Protokoll | ⏳ Etappe 3 |
 | 08 | KI-Assistent, Lernen | Quellen, keine Erfindungen, Präferenzprofil | ⏳ Etappe 4/5 |

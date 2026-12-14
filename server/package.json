@@ -13,15 +13,22 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.10",
     "@fastify/rate-limit": "^11.3.0",
     "@fastify/static": "^11.0.0",
     "@node-rs/argon2": "^2.2.2",
+    "@simplewebauthn/server": "^14.2.0",
     "fastify": "^5.12.9",
+    "file-type": "^22.3.0",
+    "mammoth": "^1.13.1",
+    "pdfkit": "^0.21.0",
     "postgres": "^4.3.0",
+    "unpdf": "^3.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pdfkit": "^0.17.7",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

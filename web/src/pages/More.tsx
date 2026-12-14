@@ -6,7 +6,8 @@ import { useApp } from '../context';
 import { useLogout } from '../App';
 import { Dialog } from '../components/Dialog';
 import { useInvalidate } from '../components/TaskItem';
-import { kindLabel, roleLabel } from '../format';
+import { formatFull, kindLabel, roleLabel } from '../format';
+import { deviceName, passkeysSupported, registerPasskey } from '../passkey';
 
 export function MorePage() {
   const { user, workspaces } = useApp();
@@ -36,6 +37,8 @@ export function MorePage() {
           </li>
         ))}
       </ul>
+      <Passkeys />
+      <Settings />
       <h2>Konto</h2>
       <div className="card">
         <div>{user.displayName}</div>
@@ -124,5 +127,83 @@ function Members({ ws, onClose }: { ws: Workspace; onClose: () => void }) {
         </>
       )}
     </Dialog>
+  );
+}
+
+function Passkeys() {
+  const { toast } = useApp();
+  const invalidate = useInvalidate();
+  const q = useQuery({ queryKey: ['passkeys'], queryFn: () => api<any[]>('/api/passkeys') });
+  const add = async () => {
+    try {
+      await registerPasskey(deviceName());
+      toast('Passkey eingerichtet. Du kannst dich jetzt mit Touch ID / Face ID anmelden.');
+      invalidate();
+    } catch (e: any) {
+      if (!/abort|cancel|NotAllowed/i.test(String(e?.name) + String(e?.message))) toast(e.message ?? 'Fehlgeschlagen');
+    }
+  };
+  const remove = async (id: string) => {
+    await api(`/api/passkeys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    invalidate();
+  };
+  return (
+    <>
+      <h2 className="section-title">
+        <span>Anmeldung mit Touch ID / Face ID</span>
+        {passkeysSupported() && <button className="btn small" onClick={add}>Einrichten</button>}
+      </h2>
+      <div className="card">
+        <p className="muted" style={{ marginTop: 0 }}>Passkeys ersetzen das Passwort. Dein Fingerabdruck bzw. Gesicht bleibt auf dem Gerät, gespeichert wird nur ein öffentlicher Schlüssel.</p>
+        {q.data?.length === 0 && <p className="empty">Noch kein Passkey eingerichtet.</p>}
+        <ul className="list">
+          {q.data?.map((p) => (
+            <li key={p.id} className="row" style={{ alignItems: 'center', minHeight: 44 }}>
+              <div className="grow">{p.name} <span className="muted">· seit {formatFull(p.createdAt)}{p.lastUsedAt ? ` · zuletzt ${formatFull(p.lastUsedAt)}` : ''}</span></div>
+              <button className="btn small danger" onClick={() => remove(p.id)}>Entfernen</button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+const PRIOS = [['kritisch', 'Kritisch'], ['hoch', 'Hoch'], ['normal', 'Normal'], ['niedrig', 'Niedrig']] as const;
+
+function Settings() {
+  const { toast } = useApp();
+  const invalidate = useInvalidate();
+  const q = useQuery({ queryKey: ['settings'], queryFn: () => api<{ followupDays: Record<string, number>; timeZone: string }>('/api/settings') });
+  const [draft, setDraft] = useState<Record<string, number> | null>(null);
+  const days = draft ?? q.data?.followupDays;
+  if (!days) return null;
+  const save = async () => {
+    try {
+      await api('/api/settings', { method: 'PATCH', body: { followupDays: days } });
+      setDraft(null);
+      toast('Einstellungen gespeichert');
+      invalidate();
+    } catch (e: any) {
+      toast(e.message);
+    }
+  };
+  return (
+    <>
+      <h2>Standard-Wiedervorlagen</h2>
+      <div className="card">
+        <p className="muted" style={{ marginTop: 0 }}>Wenn es zu einem Vorgang noch keine Erfahrungswerte gibt, schlägt die App die nächste Wiedervorlage nach so vielen Tagen vor:</p>
+        <div className="grid2">
+          {PRIOS.map(([k, l]) => (
+            <label key={k} className="field">{l}
+              <input type="number" min={1} max={365} value={days[k] ?? 7}
+                onChange={(e) => setDraft({ ...days, [k]: Math.max(1, Math.min(365, Number(e.target.value) || 1)) })} />
+            </label>
+          ))}
+        </div>
+        <div className="muted" style={{ fontSize: '0.9rem', marginBottom: 8 }}>Zeitzone: {q.data?.timeZone}</div>
+        <button className="btn primary" onClick={save} disabled={!draft}>Speichern</button>
+      </div>
+    </>
   );
 }
