@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.6.0 – 14.12.2026 (Korrekturen aus dem unabhängigen Test, alle 25 Punkte)
+Datenrisiken
+- Wiederkehrende Aufgaben: erneutes Erledigen erzeugt keine doppelte Folgeaufgabe/Frist mehr; Monatsende (31.) und
+  Uhrzeit über die Sommerzeit bleiben dauerhaft erhalten (Berechnung ab Serienstart)
+- Verbindliche Frist auf „nicht erforderlich“ nur mit Bestätigung und Grund; Aufheben einer Frist eigens in der Historie
+- Wiedervorlage-Vorschlag bei naher Frist liegt immer vor der Frist, Begründung korrigiert
+- Abgelaufene Anmeldung: Dialog zum Neu-Anmelden, Eingaben bleiben erhalten; ohne Internet deutsche Meldung,
+  Anzeige mit Hinweis statt Anmeldemaske
+- Schnellerfassung behält Text als Entwurf bis zum erfolgreichen Speichern; Dialoge bleiben bei Fehlern offen
+- Eingangskorb: „Verwerfen“ mit „Rückgängig“, Liste „Verworfene“ mit Wiederherstellen und endgültigem Löschen
+Alltag
+- iPhone: „+“ mittig in der unteren Leiste statt schwebendem Knopf; Eingangskorb und Suche oben mit einem Tipp
+- „Choose Files“ ausgeblendet; Mehrzahl-Texte; Versionsanzeige; Begriff durchgehend „Vorgang“
+- Suche: live beim Tippen, findet Eingangskorb, zeigt Erledigtes, Aufgaben haben eigene Seite (/aufgaben/…)
+- Historie beim Entfernen von Mitgliedern (Zuständigkeit) vollständig
+- Datum-Schnellwahl bei neuen Aufgaben; Hinweis bei Aufgaben ohne Datum; neuer Vorgang direkt aus dem Eingangskorb;
+  Schnellerfassung im Vorgang als Notiz zu diesem Vorgang; ⌘/Strg+Enter
+- Gesetzliche Feiertage je Bundesland (Einstellung) bei Wiedervorlagen und Planung
+- Kurze Einführung für neue Konten; klarerer Passkey-Text; Installationshinweis; Telefonnummern antippbar
+Datenschutz und Sicherheit
+- „Meine Daten“: vollständiger Export (JSON), Konto löschen; Vorgänge, Aufgaben, Ansprechpartner und
+  Eingangskorb-Einträge endgültig löschbar, Inhalte werden in der Historie geschwärzt
+- Passwortregeln (keine trivialen Passwörter), Passwort ändern, andere Geräte abmelden, Passkey hinzufügen nur mit
+  frischer Anmeldung oder Passwort
+- Content-Security-Policy; Upload-Gesamtgröße begrenzt; Suchbegriffe nicht mehr im Server-Protokoll
+- Warnung (In-App/Push, neutral) wenn die nächtliche Datensicherung fehlschlägt oder ausbleibt; Anzeige unter „Mehr“
+
 ## 0.5.0 – 14.12.2026 (Etappe 3: proaktive Organisation)
 - 14-Tage-Planung: regelbasierte Vorschläge (volle Tage entlasten, Überfälliges neu planen, Zwischenreminder vor
   verbindlichen Fristen, fehlende Wiedervorlagen, lange nicht aktualisierte Vorgänge), Gegenüberstellung bisher/vorgeschlagen,

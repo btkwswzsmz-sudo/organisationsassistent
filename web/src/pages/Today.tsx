@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Task } from '../api';
+import { useInvalidate } from '../components/TaskItem';
 import { useApp } from '../context';
 import { TaskItem } from '../components/TaskItem';
 import { formatDue } from '../format';
@@ -25,6 +26,7 @@ export function TodayPage() {
       <h1>{greet}, {user.displayName.split(' ')[0]}</h1>
       <p className="muted">{date}</p>
       {q.isError && <div className="alert error">Konnte Tagesübersicht nicht laden.</div>}
+      <Onboarding />
       {d && (
         <>
           {due.data?.due && (
@@ -59,7 +61,7 @@ export function TodayPage() {
           <Section title="Warten auf Rückmeldung" items={d.waiting} link="/warteliste" />
           {d.staleCases.length > 0 && (
             <>
-              <h2 className="section-title">Vorgänge ohne Wiedervorlage</h2>
+              <h2 className="section-title">Vorgänge, die Aufmerksamkeit brauchen</h2>
               <ul className="list">
                 {d.staleCases.map((c) => (
                   <li key={c.id} className="card">
@@ -94,5 +96,30 @@ function Section(props: { title: string; items: Task[]; hint?: string; empty?: s
         <ul className="list">{props.items.map((t) => <TaskItem key={t.id} task={t} checkIn={props.checkIn} />)}</ul>
       )}
     </>
+  );
+}
+
+/** Kurze Einführung für ein neues Konto; verschwindet nach „Verstanden“ (auf allen Geräten). */
+function Onboarding() {
+  const s = useQuery({ queryKey: ['settings'], queryFn: () => api<{ onboardingDone: boolean }>('/api/settings') });
+  const invalidate = useInvalidate();
+  if (!s.data || s.data.onboardingDone) return null;
+  const done = async () => {
+    try { await api('/api/settings', { method: 'PATCH', body: { onboardingDone: true } }); } finally { invalidate(); }
+  };
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <h2 style={{ marginTop: 0 }}>Willkommen! So funktioniert es</h2>
+      <ul style={{ paddingLeft: 18, margin: '0 0 12px' }}>
+        <li><strong>Vorgang</strong>: eine länger laufende Angelegenheit, z. B. „Nebenkostenabrechnung 2026“. Darin sammelst du Aufgaben, Notizen, Dokumente und Ansprechpartner.</li>
+        <li><strong>Aufgabe</strong>: ein konkreter Schritt mit Datum. Eine <strong>verbindliche Frist</strong> wird nie automatisch verschoben.</li>
+        <li><strong>Eingangskorb</strong>: alles, was dir schnell einfällt, erst einmal mit „+“ festhalten und später zuordnen.</li>
+        <li><strong>Heute</strong>: zeigt, was fällig ist; die <strong>Planung</strong> schaut alle zwei Wochen gemeinsam mit dir nach vorn.</li>
+      </ul>
+      <div className="wrap">
+        <button className="btn primary" onClick={() => { window.dispatchEvent(new Event('orga:capture')); done(); }}>Ersten Gedanken festhalten</button>
+        <button className="btn" onClick={done}>Verstanden</button>
+      </div>
+    </div>
   );
 }

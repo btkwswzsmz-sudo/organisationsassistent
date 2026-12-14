@@ -52,7 +52,9 @@ export function TaskItem({ task: t, showCase = true, checkIn = false }: { task: 
         </button>
         <div className="grow">
           {checkIn && <div className="muted" style={{ fontSize: '0.88rem' }}>Wie ist der Stand?</div>}
-          <div style={{ fontWeight: 600, textDecoration: done ? 'line-through' : undefined }}>{t.title}</div>
+          <div style={{ fontWeight: 600, textDecoration: done ? 'line-through' : undefined }}>
+            <Link to={`/aufgaben/${t.id}`} className="plainlink">{t.title}</Link>
+          </div>
           <div className="meta">
             {t.dueAt && (
               <span className={overdue ? 'overdue' : undefined}>
@@ -133,8 +135,7 @@ function CompleteDialog({ task, onClose }: { task: Task; onClose: () => void }) 
       if (r.followUpSuggestion) setSuggestion(r.followUpSuggestion);
       else onClose();
     } catch (e) {
-      onError(e);
-      onClose();
+      onError(e); // Dialog bleibt offen, damit das Ergebnis nicht verloren geht
     } finally {
       setBusy(false);
     }
@@ -213,19 +214,27 @@ function StatusDialog({ task, onClose, onPostpone }: { task: Task; onClose: () =
       });
       toast(followUp ? `Wiedervorlage ${formatDue(fromLocalInput(followUp))} gesetzt` : 'Stand gespeichert');
       invalidate();
+      onClose();
     } catch (e) {
-      onError(e);
+      onError(e); // Notiz bleibt im Dialog erhalten
     }
-    onClose();
   };
+  const [dropReason, setDropReason] = useState<string | null>(null);
   const finish = async (s: TaskStatus) => {
+    // Verbindliche Frist fällt nur mit Begründung weg
+    if (s === 'nicht_erforderlich' && task.isHardDeadline && dropReason === null) { setDropReason(''); return; }
     try {
-      await api(`/api/tasks/${task.id}/status`, { body: { status: s, version: task.version, resultNote: note || undefined } });
+      await api(`/api/tasks/${task.id}/status`, {
+        body: {
+          status: s, version: task.version, resultNote: note || undefined,
+          ...(s === 'nicht_erforderlich' && task.isHardDeadline ? { confirmDeadlineChange: true, reason: dropReason } : {}),
+        },
+      });
       invalidate();
+      onClose();
     } catch (e) {
       onError(e);
     }
-    onClose();
   };
   const options: TaskStatus[] = ['warten', 'in_bearbeitung', 'teilweise', 'offen'];
   return (
@@ -258,12 +267,24 @@ function StatusDialog({ task, onClose, onPostpone }: { task: Task; onClose: () =
         <button className="btn small" onClick={() => finish('nicht_erforderlich')}>Nicht mehr erforderlich</button>
         {!task.isHardDeadline && <button className="btn small" onClick={onPostpone}>Fälligkeit verschieben …</button>}
       </div>
+      {dropReason !== null && (
+        <div className="alert warn" style={{ marginTop: 10 }}>
+          <strong>Verbindliche Frist wirklich nicht mehr nötig?</strong>
+          <label className="field" style={{ marginTop: 6 }}>Begründung <span className="hint">(Pflicht, wird im Verlauf festgehalten)</span>
+            <input value={dropReason} onChange={(e) => setDropReason(e.target.value)} placeholder="z. B. Bescheid wurde aufgehoben" autoFocus />
+          </label>
+          <div className="wrap">
+            <button className="btn small primary" disabled={!dropReason.trim()} onClick={() => finish('nicht_erforderlich')}>Ja, Frist entfällt</button>
+            <button className="btn small" onClick={() => setDropReason(null)}>Abbrechen</button>
+          </div>
+        </div>
+      )}
     </Dialog>
   );
 }
 
 /** Schnellwahl: in 1 Stunde, heute 12/15 Uhr (falls noch nicht vorbei), morgen 9 Uhr, in 3 Tagen */
-function followUpPresets(): Array<[string, string]> {
+export function followUpPresets(): Array<[string, string]> {
   const now = new Date();
   const at = (dayOffset: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + dayOffset); d.setHours(h, 0, 0, 0); return d; };
   const list: Array<[string, Date]> = [['In 1 Std.', new Date(Math.ceil((now.getTime() + 3600_000) / 900_000) * 900_000)]];
@@ -282,10 +303,10 @@ function PostponeDialog({ task, onClose }: { task: Task; onClose: () => void }) 
     try {
       await api(`/api/tasks/${task.id}/postpone`, { body: { until: iso, version: task.version, reason } });
       invalidate();
+      onClose();
     } catch (e) {
       onError(e);
     }
-    onClose();
   };
   if (task.isHardDeadline) {
     return (

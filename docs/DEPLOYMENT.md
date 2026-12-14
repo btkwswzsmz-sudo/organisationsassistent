@@ -49,6 +49,9 @@ ssh -i ~/.ssh/orga_hetzner root@<server-ip> 'cd /opt/organisationsassistent/depl
 
 Datenbank-Migrationen laufen beim Start automatisch. Vor jedem Update wird ein Backup gemacht (`sudo deploy/backup.sh`).
 
+Nach dem Update auf 0.6.0 einmal `deploy/backup.sh` ausführen: ab dieser Version meldet das Skript sein Ergebnis an
+die App (Anzeige unter „Mehr“ → Datensicherung, Warnung bei Fehlschlag).
+
 ## Spracheingabe auf dem Server
 
 Das Image enthält whisper.cpp (v1.9.6) und ffmpeg. Einmalig `sudo deploy/setup-speech.sh` ausführen:

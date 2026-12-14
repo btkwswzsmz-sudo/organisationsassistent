@@ -4,7 +4,7 @@ import { api, ApiError, type CaseSummary, type Priority, type Task, type TaskTyp
 import { useApp } from '../context';
 import { fromLocalInput, priorityLabel, toLocalInput, typeLabel } from '../format';
 import { Dialog } from './Dialog';
-import { useInvalidate } from './TaskItem';
+import { followUpPresets, useInvalidate } from './TaskItem';
 
 interface Props {
   workspaceId?: string;
@@ -73,7 +73,8 @@ export function TaskEditor({ workspaceId, caseId, task, initialTitle, onClose }:
         await api('/api/tasks', { body: { ...payload, workspaceId: ws } });
       }
       invalidate();
-      toast(task ? 'Gespeichert' : 'Angelegt');
+      toast(task ? 'Gespeichert' : payload.dueAt ? 'Angelegt'
+        : 'Angelegt. Ohne Datum erscheint die Aufgabe nicht unter „Heute“ – du findest sie im Vorgang oder über die Suche.');
       onClose();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -103,6 +104,14 @@ export function TaskEditor({ workspaceId, caseId, task, initialTitle, onClose }:
       <label className="field">Titel
         <input value={f.title} onChange={(e) => set('title', e.target.value)} autoFocus required />
       </label>
+      <div className="field">Fällig – Schnellwahl
+        <div className="tabs" role="group" aria-label="Fälligkeit Schnellwahl" style={{ marginTop: 4 }}>
+          {[...followUpPresets(), nextWeek()].map(([label, iso]) => (
+            <button key={label} type="button" aria-pressed={f.dueAt === toLocalInput(iso)} onClick={() => set('dueAt', toLocalInput(iso))}>{label}</button>
+          ))}
+          <button type="button" aria-pressed={!f.dueAt} onClick={() => set('dueAt', '')}>Ohne Datum</button>
+        </div>
+      </div>
       <div className="grid2">
         <label className="field">Art
           <select value={f.type} onChange={(e) => set('type', e.target.value as TaskType)}>
@@ -176,4 +185,12 @@ export function TaskEditor({ workspaceId, caseId, task, initialTitle, onClose }:
       </label>
     </Dialog>
   );
+}
+
+/** Nächster Montag 9:00 */
+function nextWeek(): [string, string] {
+  const d = new Date();
+  d.setDate(d.getDate() + (((8 - d.getDay()) % 7) || 7));
+  d.setHours(9, 0, 0, 0);
+  return ['Nächste Woche', d.toISOString()];
 }

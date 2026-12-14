@@ -53,7 +53,7 @@ export function LoginPage() {
         <label className="field">E-Mail
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />
         </label>
-        <label className="field">Passwort {mode === 'register' && <span className="hint">(mindestens 10 Zeichen)</span>}
+        <label className="field">Passwort {mode === 'register' && <span className="hint">(mindestens 10 Zeichen, nicht leicht zu erraten)</span>}
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 10 : undefined} required />
         </label>

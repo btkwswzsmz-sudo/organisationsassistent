@@ -32,3 +32,16 @@ Bitte direkt an den Projektinhaber, nicht öffentlich.
 - Abonnements werden nur für bekannte Push-Dienste angenommen (Apple, Google, Mozilla, Microsoft), damit der Server
   keine beliebigen Adressen aufruft. Abgelaufene Abos werden automatisch entfernt.
 - VAPID-Schlüssel werden beim ersten Start erzeugt und in der Datenbank gespeichert (`server_keys`, im Backup enthalten).
+
+## Härtung aus dem Testbericht (ab 0.6.0)
+- Passwortregeln: mindestens 10 Zeichen, genug verschiedene Zeichen, nicht E-Mail/Name, keine bekannten Muster.
+- Passwort ändern (meldet alle anderen Sitzungen ab) und „Andere Geräte abmelden“.
+- Neuer Passkey nur mit Anmeldung jünger als 15 Minuten oder erneuter Passworteingabe (Schutz bei gestohlener Sitzung).
+- Content-Security-Policy, `nosniff`, `Referrer-Policy`; Upload-Gesamtgröße pro Anfrage begrenzt (Speicherschutz).
+- Server-Protokoll ohne Abfrageparameter (keine Suchbegriffe im Log).
+- DSGVO: Export aller eigenen Daten, Löschen von Konto, Vorgang, Aufgabe, Ansprechpartner und Eingangskorb-Eintrag.
+  Die Historie bleibt unveränderlich; nur beim Löschen werden Inhalte (vorher/nachher/Grund) über einen eng
+  begrenzten, protokollierten Schalter geschwärzt. In Backups bleibt Gelöschtes bis zum Ablauf (max. 12 Monate).
+- Datensicherung meldet Erfolg/Fehlschlag an die App; bei Fehlschlag oder > 36 h ohne Erfolg neutrale Warnung.
+- Offen: Backups sind vom Server aus löschbar (restic über SFTP). Empfehlung: Snapshots der Storage Box im
+  Hetzner-Konto aktivieren, damit eine geschützte Kopie besteht. Dateiablage auf dem Server noch unverschlüsselt.

@@ -1,6 +1,14 @@
-# Status (14.12.2026, Version 0.5.0)
+# Status (14.12.2026, Version 0.6.0)
 
-## Implementiert und automatisiert getestet (40 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (52 API-Tests, alle grün)
+
+## Version 0.6.0: alle 25 Punkte des Testberichts behoben (noch nicht auf dem Server)
+- Details im CHANGELOG. Browser-Test (Mac-Größe und iPhone 13) für Schnellerfassung, Eingangskorb mit Rückgängig,
+  neuer Vorgang aus Eingangskorb, Notiz im Vorgang, Live-Suche, Einstellungen, Export, abgelaufene Anmeldung und
+  Offline-Betrieb ohne Fehler durchgelaufen.
+- Offen beim Verantwortlichen (Norman): AV-Vertrag mit Hetzner abschließen; optional Snapshots der Storage Box
+  aktivieren (Schutz der Backups, falls der Server kompromittiert würde)
+
 - Registrierung/Anmeldung (Argon2id, sichere Sitzungs-Cookies, Rate-Limit, Schutz vor Fremd-Ursprung)
 - Getrennte Bereiche privat/geschäftlich/gemeinsam; private Bereiche nicht teilbar; Rollen
   Eigentümer/Admin/Bearbeiter/Leser; letzter Eigentümer geschützt

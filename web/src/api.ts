@@ -4,17 +4,28 @@ export class ApiError extends Error {
   }
 }
 
+export const OFFLINE_MESSAGE = 'Keine Verbindung zum Server. Bitte Internet prüfen – deine Eingabe ist noch da.';
+
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
-  const res = await fetch(path, {
-    method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
-    credentials: 'same-origin',
-    headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
+      credentials: 'same-origin',
+      headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'offline', OFFLINE_MESSAGE);
+  }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? 'Unbekannter Fehler', data?.details);
+    // Abgelaufene Anmeldung: App zeigt einen Anmeldedialog, ohne Eingaben zu verwerfen
+    if (res.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new Event('orga:unauthenticated'));
+    const fallback = res.status >= 500 ? 'Der Server hat einen Fehler gemeldet. Bitte später erneut versuchen.' : 'Unbekannter Fehler';
+    throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? fallback, data?.details);
   }
   return data as T;
 }

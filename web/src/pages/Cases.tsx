@@ -18,7 +18,7 @@ export function CasesPage() {
   return (
     <>
       <div className="row" style={{ alignItems: 'center' }}>
-        <h1 className="grow">Themen</h1>
+        <h1 className="grow">Vorgänge</h1>
         <button className="btn primary" onClick={() => setCreating(true)}><IconPlus size={18} /> Vorgang</button>
       </div>
       <div className="tabs" role="group" aria-label="Filter">

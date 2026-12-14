@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, type CaseSummary, type HistoryEvent, type Task } from '../api';
 import { useApp } from '../context';
 import { HistoryList } from '../components/HistoryList';
+import { DeleteDialog } from '../components/DeleteDialog';
 import { TaskEditor } from '../components/TaskEditor';
 import { TaskItem, useInvalidate } from '../components/TaskItem';
 import { Dialog } from '../components/Dialog';
@@ -31,7 +32,8 @@ export function CaseDetailPage() {
   const invalidate = useInvalidate();
   const q = useQuery({ queryKey: ['case', id], queryFn: () => api<CaseDetail>(`/api/cases/${id}`) });
   const history = useQuery({ queryKey: ['case', id, 'history'], queryFn: () => api<HistoryEvent[]>(`/api/cases/${id}/history`) });
-  const [dialog, setDialog] = useState<null | 'edit' | 'task' | 'contact' | 'link'>(null);
+  const [dialog, setDialog] = useState<null | 'edit' | 'task' | 'contact' | 'link' | 'delete'>(null);
+  const navigate = useNavigate();
   const [showDone, setShowDone] = useState(false);
   const [note, setNote] = useState('');
   const [noteKind, setNoteKind] = useState<'notiz' | 'gespraech'>('notiz');
@@ -55,14 +57,18 @@ export function CaseDetailPage() {
     }
   };
   const addNote = async () => {
-    await api(`/api/cases/${c.id}/notes`, { body: { body: note, kind: noteKind } });
-    setNote('');
-    invalidate();
+    try {
+      await api(`/api/cases/${c.id}/notes`, { body: { body: note, kind: noteKind } });
+      setNote('');
+      invalidate();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Notiz konnte nicht gespeichert werden');
+    }
   };
 
   return (
     <>
-      <Link to="/themen" className="btn small" style={{ marginBottom: 8 }}><IconBack size={16} /> Themen</Link>
+      <Link to="/themen" className="btn small" style={{ marginBottom: 8 }}><IconBack size={16} /> Vorgänge</Link>
       <div className="row">
         <h1 className="grow">{c.title}</h1>
         {canEdit && <button className="iconbtn" aria-label="Vorgang bearbeiten" onClick={() => setDialog('edit')}><IconEdit size={18} /></button>}
@@ -150,7 +156,14 @@ export function CaseDetailPage() {
       </ul>
 
       <div style={{ marginTop: 20 }}>{history.data && <HistoryList events={history.data} />}</div>
+      {canEdit && <p style={{ marginTop: 20 }}><button className="btn small danger" onClick={() => setDialog('delete')}>Vorgang löschen …</button></p>}
 
+      {dialog === 'delete' && (
+        <DeleteDialog what="Vorgang" url={`/api/cases/${c.id}/delete`}
+          detail={`Gelöscht werden „${c.title}“ mit allen Aufgaben, Notizen und Dokumenten.`}
+          onClose={() => setDialog(null)}
+          onDeleted={() => { toast('Vorgang gelöscht'); invalidate(); navigate('/themen'); }} />
+      )}
       {dialog === 'edit' && <CaseEditor existing={c} onClose={() => setDialog(null)} />}
       {dialog === 'task' && <TaskEditor workspaceId={c.workspaceId} caseId={c.id} onClose={() => setDialog(null)} />}
       {dialog === 'contact' && <AssignContact c={c} onClose={() => setDialog(null)} />}

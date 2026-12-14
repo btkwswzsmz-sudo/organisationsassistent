@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { useApp } from '../context';
 import { Dialog } from '../components/Dialog';
+import { DeleteDialog } from '../components/DeleteDialog';
 import { useInvalidate } from '../components/TaskItem';
 import { caseStatusLabel, formatDue, statusLabel, typeLabel } from '../format';
 import { IconBack, IconEdit, IconPlus } from '../icons';
@@ -26,8 +27,8 @@ export function ContactsPage() {
             <div className="meta">
               {k.organisation && <span>{k.organisation}</span>}
               <span>· {k.workspaceName}</span>
-              <span>· {k.caseCount} Vorgänge</span>
-              {k.openFollowups > 0 && <span className="badge info">{k.openFollowups} offene Rückfragen</span>}
+              <span>· {k.caseCount} {k.caseCount === 1 ? 'Vorgang' : 'Vorgänge'}</span>
+              {k.openFollowups > 0 && <span className="badge info">{k.openFollowups} {k.openFollowups === 1 ? 'offene Rückfrage' : 'offene Rückfragen'}</span>}
             </div>
           </li>
         ))}
@@ -40,6 +41,10 @@ export function ContactsPage() {
 export function ContactDetailPage() {
   const { id } = useParams();
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const navigate = useNavigate();
+  const { toast } = useApp();
+  const invalidate = useInvalidate();
   const q = useQuery({ queryKey: ['contact', id], queryFn: () => api<any>(`/api/contacts/${id}`) });
   if (q.isError) return <div className="alert error">Nicht gefunden oder keine Berechtigung.</div>;
   const k = q.data;
@@ -70,7 +75,14 @@ export function ContactDetailPage() {
         <h2>Bisherige Rücksprachen ({past.length})</h2>
         <ul className="list">{past.map((t: any) => <TaskLine key={t.id} t={t} />)}</ul>
       </>}
+      {k.accessRole !== 'reader' && <p style={{ marginTop: 20 }}><button className="btn small danger" onClick={() => setDeleting(true)}>Ansprechpartner löschen …</button></p>}
       {editing && <ContactEditor existing={k} onClose={() => setEditing(false)} />}
+      {deleting && (
+        <DeleteDialog what="Ansprechpartner" url={`/api/contacts/${k.id}/delete`}
+          detail={`Gelöscht werden die Kontaktdaten von ${k.name}. Aufgaben und Vorgänge bleiben erhalten, nur die Verknüpfung entfällt.`}
+          onClose={() => setDeleting(false)}
+          onDeleted={() => { toast('Ansprechpartner gelöscht'); invalidate(); navigate('/kontakte'); }} />
+      )}
     </>
   );
 }

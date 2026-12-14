@@ -4,8 +4,9 @@ import { api } from './api';
 export const passkeysSupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential;
 
 /** Neuen Passkey (Touch ID / Face ID) für das angemeldete Konto anlegen. */
-export async function registerPasskey(name: string) {
-  const { challengeId, options } = await api('/api/passkeys/register/options', { body: {} });
+export async function registerPasskey(name: string, password?: string) {
+  // Server verlangt bei älterer Anmeldung das Passwort (Schutz gegen gestohlene Sitzungen)
+  const { challengeId, options } = await api('/api/passkeys/register/options', { body: password ? { password } : {} });
   const response = await startRegistration({ optionsJSON: options });
   await api('/api/passkeys/register/verify', { body: { challengeId, response, name } });
 }

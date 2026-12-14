@@ -74,7 +74,7 @@ export async function generateNotifications(sql: Sql, now = new Date()) {
   // Fällige Aufgaben und eigene Wiedervorlagen (Empfänger: zuständige Person, sonst Ersteller)
   await sql`
     INSERT INTO notifications (user_id, workspace_id, kind, task_id, title, url, dedupe_key, next_send_at)
-    SELECT r.uid, t.workspace_id, 'faellig', t.id, t.title, CASE WHEN t.case_id IS NOT NULL THEN '/themen/' || t.case_id ELSE '/' END,
+    SELECT r.uid, t.workspace_id, 'faellig', t.id, t.title, CASE WHEN t.case_id IS NOT NULL THEN '/themen/' || t.case_id ELSE '/aufgaben/' || t.id END,
            'task:' || t.id || ':' || to_char(coalesce(t.follow_up_at, t.due_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI'),
            ${now}
     FROM tasks t
@@ -90,7 +90,7 @@ export async function generateNotifications(sql: Sql, now = new Date()) {
   for (const days of [3, 1]) {
     await sql`
       INSERT INTO notifications (user_id, workspace_id, kind, task_id, title, url, dedupe_key, next_send_at)
-      SELECT r.uid, t.workspace_id, 'frist', t.id, 'Frist: ' || t.title, CASE WHEN t.case_id IS NOT NULL THEN '/themen/' || t.case_id ELSE '/' END,
+      SELECT r.uid, t.workspace_id, 'frist', t.id, 'Frist: ' || t.title, CASE WHEN t.case_id IS NOT NULL THEN '/themen/' || t.case_id ELSE '/aufgaben/' || t.id END,
              'frist:' || t.id || ':' || to_char(t.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI') || ':' || ${days}::text,
              ${now}
       FROM tasks t
