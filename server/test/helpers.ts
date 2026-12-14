@@ -3,6 +3,15 @@ import { buildApp } from '../src/app.js';
 import { createDb, type Sql } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
 
+import type { PushMessage, PushTarget } from '../src/notify.js';
+
+/** Zugestellte Test-Pushs (statt echtem Versand). */
+export const pushLog: Array<{ target: PushTarget; msg: PushMessage }> = [];
+export const fakeSender = async (target: PushTarget, msg: PushMessage) => {
+  pushLog.push({ target, msg });
+  return target.endpoint.includes('/gone') ? { gone: true } : {};
+};
+
 export const TEST_DB = process.env.TEST_DATABASE_URL ?? 'postgres://orga:orga@localhost:5432/orga_test';
 
 export async function setup(): Promise<{ app: FastifyInstance; sql: Sql }> {
@@ -10,7 +19,7 @@ export async function setup(): Promise<{ app: FastifyInstance; sql: Sql }> {
   const sql = createDb(TEST_DB);
   await sql.unsafe('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate(sql, () => {});
-  const app = await buildApp({ sql, authRateLimit: 10_000 });
+  const app = await buildApp({ sql, authRateLimit: 10_000, pushSender: fakeSender });
   return { app, sql };
 }
 

@@ -23,6 +23,9 @@ import { documentRoutes } from './routes/documents.js';
 import { exportRoutes } from './routes/export.js';
 import { passkeyRoutes } from './routes/passkeys.js';
 import { settingsRoutes } from './routes/settings.js';
+import { planningRoutes } from './routes/planning.js';
+import { pushRoutes } from './routes/push.js';
+import type { PushSender } from './notify.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -37,6 +40,8 @@ export interface AppOptions {
   sql: Sql;
   logger?: boolean;
   allowRegistration?: boolean;
+  /** Für Tests: Ersatz für den echten Web-Push-Versand. */
+  pushSender?: PushSender;
   /** Max. Anmelde-/Registrierungsversuche pro Minute und IP (Standard 10). */
   authRateLimit?: number;
 }
@@ -111,6 +116,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(documentRoutes);
   await app.register(exportRoutes);
   await app.register(settingsRoutes);
+  await app.register(planningRoutes);
+  await app.register(pushRoutes, { sender: opts.pushSender });
   await app.register(passkeyRoutes, { rateLimit: opts.authRateLimit ?? 10 });
 
   // In Produktion liefert der Server die gebaute Web-App aus.

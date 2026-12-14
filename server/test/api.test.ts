@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from '../src/db.js';
-import { makePdf, multipart, setup, user } from './helpers.js';
+import { fakeSender, makePdf, multipart, pushLog, setup, user } from './helpers.js';
+import { quietUntil, runReminderCycle } from '../src/notify.js';
 import { addLocal } from '../src/time.js';
 
 let app: FastifyInstance;
@@ -488,5 +489,227 @@ describe('Einstellungen', () => {
     const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'x', type: 'rueckfrage' })).body;
     expect((await a.get(`/api/tasks/${t.id}/followup-suggestion`)).body.days).toBe(10);
     expect((await a.patch('/api/settings', { timeZone: 'Mars/Olympus' })).status).toBe(400);
+  });
+});
+
+describe('14-Tage-Planung', () => {
+  const TZ = 'Europe/Berlin';
+  // nächster Werktag ab übermorgen, 10:00 Ortszeit
+  const workday = (from = 2) => {
+    for (let i = from; i < from + 7; i++) {
+      const d = addLocal(new Date(), TZ, 'day', i);
+      const wd = new Intl.DateTimeFormat('en-US', { timeZone: TD(TZ), weekday: 'short' }).format(d);
+      if (wd !== 'Sat' && wd !== 'Sun') {
+        const s = d.toLocaleDateString('sv-SE', { timeZone: TZ });
+        return new Date(`${s}T10:00:00${offset(d)}`);
+      }
+    }
+    throw new Error('kein Werktag');
+  };
+  function TD(tz: string) { return tz; }
+  function offset(d: Date) {
+    const s = new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'longOffset' }).format(d);
+    const m = s.match(/GMT([+-]\d{2}:\d{2})/);
+    return m ? m[1] : '+00:00';
+  }
+
+  it('erstellt Vorschläge, verschiebt nie verbindliche Fristen und ändert ohne Freigabe nichts', async () => {
+    const a = await user(app, 'Planer');
+    const ws = a.workspaces.geschaeftlich;
+    await a.patch('/api/settings', { dailyCapacity: 2 });
+    const day = workday();
+    const at = (h: number) => new Date(day.getTime() + h * 3600_000).toISOString();
+    const mk = async (title: string, extra: Record<string, unknown>) =>
+      (await a.post('/api/tasks', { workspaceId: ws, title, ...extra })).body;
+    const frist = await mk('Klagefrist', { dueAt: at(0), isHardDeadline: true, deadlineKind: 'rechtlich', priority: 'kritisch' });
+    const wichtig = await mk('Angebot senden', { dueAt: at(1), priority: 'hoch' });
+    const unwichtig = await mk('Ablage sortieren', { dueAt: at(2), priority: 'niedrig' });
+    const alt = await mk('Rechnung prüfen', { dueAt: days(-3) });
+    const altFrist = await mk('Alte Frist', { dueAt: days(-2), isHardDeadline: true });
+    const wartet = await mk('Antwort Vermieter', { status: 'warten', type: 'rueckfrage' });
+    await a.post(`/api/tasks/${wartet.id}/status`, { status: 'warten', version: wartet.version });
+    const leer = (await a.post('/api/cases', { workspaceId: ws, title: 'Ohne Wiedervorlage' })).body;
+
+    const s = await a.post('/api/planning/sessions', { workspaceId: ws });
+    expect(s.status).toBe(201);
+    const items = s.body.items as Array<Record<string, any>>;
+    const byTask = (id: string) => items.filter((i) => i.taskId === id);
+
+    expect(byTask(unwichtig.id).some((i) => i.kind === 'verschieben')).toBe(true);
+    expect(byTask(wichtig.id).length).toBe(0); // höhere Priorität bleibt
+    expect(byTask(frist.id).every((i) => i.kind === 'zwischenreminder')).toBe(true);
+    expect(byTask(frist.id).length).toBe(1);
+    expect(byTask(alt.id)[0].kind).toBe('neu_planen');
+    expect(byTask(altFrist.id)[0]).toMatchObject({ kind: 'hinweis', needsReview: true, status: 'notiert' });
+    expect(byTask(wartet.id)[0].kind).toBe('wiedervorlage');
+    expect(items.some((i) => i.caseId === leer.id && i.kind === 'wiedervorlage')).toBe(true);
+    // Gegenüberstellung: bisheriger Plan bleibt erhalten, vorgeschlagener enthält den Zwischenreminder
+    const baseCount = s.body.baseline.days.reduce((n: number, d: any) => n + d.items.length, 0);
+    const propCount = s.body.proposedPlan.days.reduce((n: number, d: any) => n + d.items.length, 0);
+    expect(propCount).toBeGreaterThan(baseCount);
+    // Nichts wurde geändert
+    expect((await a.get(`/api/tasks/${unwichtig.id}`)).body.version).toBe(unwichtig.version);
+    expect((await a.get(`/api/tasks/${frist.id}`)).body.dueAt).toBe(frist.dueAt);
+  });
+
+  it('setzt nur freigegebene Punkte um, protokolliert Herkunft und erkennt veraltete Vorschläge', async () => {
+    const a = await user(app, 'Planer2');
+    const ws = a.workspaces.privat;
+    const alt1 = (await a.post('/api/tasks', { workspaceId: ws, title: 'Überfällig A', dueAt: days(-2) })).body;
+    const alt2 = (await a.post('/api/tasks', { workspaceId: ws, title: 'Überfällig B', dueAt: days(-2) })).body;
+    const alt3 = (await a.post('/api/tasks', { workspaceId: ws, title: 'Überfällig C', dueAt: days(-2) })).body;
+    const s = (await a.post('/api/planning/sessions', {})).body;
+    const item = (id: string) => s.items.find((i: any) => i.taskId === id);
+
+    const wish = workday(3).toISOString();
+    expect((await a.patch(`/api/planning/items/${item(alt1.id).id}`, { status: 'bestaetigt', value: wish })).status).toBe(200);
+    expect((await a.patch(`/api/planning/items/${item(alt2.id).id}`, { status: 'abgelehnt' })).status).toBe(200);
+    expect((await a.patch(`/api/planning/items/${item(alt3.id).id}`, { status: 'bestaetigt' })).status).toBe(200);
+    // C wird zwischenzeitlich am anderen Gerät geändert
+    await a.patch(`/api/tasks/${alt3.id}`, { version: alt3.version, description: 'am iPhone geändert' });
+
+    // Abschluss mit offenen Freigaben wird verhindert
+    expect((await a.post(`/api/planning/sessions/${s.id}/complete`, {})).status).toBe(422);
+
+    const ex = await a.post(`/api/planning/sessions/${s.id}/execute`, {});
+    expect(ex.body).toMatchObject({ executed: 1, failed: 1 });
+    const t1 = (await a.get(`/api/tasks/${alt1.id}`)).body;
+    expect(new Date(t1.dueAt).toISOString()).toBe(new Date(wish).toISOString());
+    expect(t1.history[0]).toMatchObject({ origin: 'gemeinsam', action: 'postpone' });
+    expect(t1.history[0].reason).toMatch(/14-Tage-Planung/);
+    expect((await a.get(`/api/tasks/${alt2.id}`)).body.version).toBe(alt2.version);
+    const failed = ex.body.session.items.find((i: any) => i.taskId === alt3.id);
+    expect(failed).toMatchObject({ status: 'fehlgeschlagen' });
+    expect(failed.result).toMatch(/inzwischen geändert/);
+
+    await a.post(`/api/planning/sessions/${s.id}/items`, { kind: 'entscheidung', title: 'Urlaub in KW 3 berücksichtigen' });
+    const done = await a.post(`/api/planning/sessions/${s.id}/complete`, {});
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('abgeschlossen');
+    expect(done.body.summary).toMatch(/1 umgesetzt, 1 abgelehnt/);
+    // Protokoll bleibt lesbar, aber nicht mehr änderbar; ursprünglicher Plan unverändert
+    expect((await a.patch(`/api/planning/items/${item(alt2.id).id}`, { status: 'bestaetigt' })).status).toBe(422);
+    expect(done.body.baseline.overdue.map((e: any) => e.taskId).sort()).toEqual([alt1.id, alt2.id, alt3.id].sort());
+
+    // Fremde sehen die Planung nicht
+    const b = await user(app, 'Fremd');
+    expect((await b.get(`/api/planning/sessions/${s.id}`)).status).toBe(404);
+    expect((await b.patch(`/api/planning/items/${item(alt2.id).id}`, { status: 'abgelehnt' })).status).toBe(404);
+  });
+
+  it('Zwischenreminder wird als neue Aufgabe im Vorgang angelegt', async () => {
+    const a = await user(app, 'Planer3');
+    const ws = a.workspaces.privat;
+    const c = (await a.post('/api/cases', { workspaceId: ws, title: 'Steuer' })).body;
+    const f = (await a.post('/api/tasks', { workspaceId: ws, caseId: c.id, title: 'Steuererklärung', dueAt: workday(8).toISOString(), isHardDeadline: true })).body;
+    const s = (await a.post('/api/planning/sessions', { workspaceId: ws })).body;
+    const z = s.items.find((i: any) => i.kind === 'zwischenreminder' && i.taskId === f.id);
+    expect(z).toBeTruthy();
+    expect(new Date(z.proposed.newTask.dueAt) < new Date(f.dueAt)).toBe(true);
+    await a.patch(`/api/planning/items/${z.id}`, { status: 'bestaetigt' });
+    const ex = await a.post(`/api/planning/sessions/${s.id}/execute`, {});
+    expect(ex.body.executed).toBe(1);
+    const created = ex.body.session.items.find((i: any) => i.id === z.id).createdTaskId;
+    const t = (await a.get(`/api/tasks/${created}`)).body;
+    expect(t).toMatchObject({ caseId: c.id, type: 'erinnerung', title: 'Vorbereitung: Steuererklärung' });
+    // Frist selbst unverändert
+    expect((await a.get(`/api/tasks/${f.id}`)).body.version).toBe(f.version);
+  });
+
+  it('Planungstermin ist einstellbar und wird als fällig erkannt', async () => {
+    const a = await user(app, 'Planer4');
+    expect((await a.patch('/api/settings', { planningWeekday: 1, planningTime: '25:00' })).status).toBe(400);
+    const r = await a.patch('/api/settings', { planningWeekday: 3, planningTime: '07:30', quietStart: '22:00' });
+    expect(r.body).toMatchObject({ planningWeekday: 3, planningTime: '07:30', quietStart: '22:00' });
+    expect((await a.get('/api/planning/due')).body.due).toBe(true);
+    await a.post('/api/planning/sessions', {});
+    const d = (await a.get('/api/planning/due')).body;
+    expect(d.due).toBe(false);
+    expect(d.openSessionId).toBeTruthy();
+  });
+});
+
+describe('Erinnerungen und Push', () => {
+  const sub = (name: string) => ({
+    endpoint: `https://web.push.apple.com/${name}`, keys: { p256dh: 'B'.repeat(40), auth: 'A'.repeat(16) }, deviceName: 'iPhone',
+  });
+
+  it('nur bekannte Push-Dienste werden angenommen', async () => {
+    const a = await user(app, 'PushAbo');
+    expect((await a.post('/api/push/subscribe', { ...sub('x'), endpoint: 'https://intern.example/hook' })).status).toBe(400);
+    expect((await a.post('/api/push/subscribe', { ...sub('x'), endpoint: 'http://web.push.apple.com/x' })).status).toBe(400);
+    expect((await a.post('/api/push/subscribe', sub('abo-1'))).status).toBe(201);
+    expect((await a.get('/api/push/devices')).body).toHaveLength(1);
+    expect((await a.get('/api/push/key')).body.publicKey).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+    const t = await a.post('/api/push/test', {});
+    expect(t.body).toMatchObject({ sent: 1, devices: 1 });
+    expect(pushLog.at(-1)!.msg.body).toMatch(/Testnachricht/);
+  });
+
+  it('fällige Aufgaben werden einmal mit neutralem Text zugestellt, wiederholt und nach Bearbeitung beendet', async () => {
+    const a = await user(app, 'Erinnert');
+    await a.patch('/api/settings', { quietStart: '00:00', quietEnd: '00:00', reminderRepeatHours: 2, reminderMaxRepeats: 1 });
+    await a.post('/api/push/subscribe', sub('erinnert-1'));
+    const geheim = 'Anwalt wegen Scheidung anrufen';
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: geheim, dueAt: new Date(Date.now() - 60_000).toISOString() })).body;
+    const mine = () => pushLog.filter((p) => p.target.endpoint.endsWith('erinnert-1') && p.msg.body.includes('Erinnerung'));
+
+    const now = new Date();
+    await runReminderCycle(sql, fakeSender, now);
+    await runReminderCycle(sql, fakeSender, new Date(now.getTime() + 60_000)); // keine Doppelten
+    expect(mine()).toHaveLength(1);
+    expect(mine()[0].msg.body).toBe('Eine Erinnerung ist fällig.');
+    expect(JSON.stringify(mine()[0].msg)).not.toContain('Scheidung');
+
+    // In der App sichtbar, auch nach "gelesen"
+    const fae = async () => (await a.get('/api/notifications')).body.find((n: any) => n.kind === 'faellig');
+    const n = await fae();
+    expect(n).toMatchObject({ title: geheim, resolvedAt: null });
+    await a.post(`/api/notifications/${n.id}/read`, {});
+    expect((await fae()).resolvedAt).toBeNull();
+
+    // Wiederholung nach 2 Stunden, danach Schluss (max. 1 Wiederholung)
+    await runReminderCycle(sql, fakeSender, new Date(now.getTime() + 2.1 * 3600_000));
+    await runReminderCycle(sql, fakeSender, new Date(now.getTime() + 5 * 3600_000));
+    expect(mine()).toHaveLength(2);
+
+    // Stand dokumentieren beendet die Erinnerung
+    await a.post(`/api/tasks/${t.id}/progress`, { version: t.version, note: 'nicht erreicht' });
+    await runReminderCycle(sql, fakeSender, new Date(now.getTime() + 5.1 * 3600_000));
+    expect((await fae()).resolvedAt).not.toBeNull();
+  });
+
+  it('Ruhezeiten verschieben die Zustellung, abgelaufene Abos werden entfernt', async () => {
+    // 23:30 Berliner Zeit liegt in 21:00–07:00; Ende ist 07:00 am Folgetag
+    const late = new Date('2026-12-14T22:30:00Z');
+    expect(quietUntil(late, 'Europe/Berlin', '21:00', '07:00')!.toISOString()).toBe('2026-12-15T06:00:00.000Z');
+    expect(quietUntil(new Date('2026-12-14T11:00:00Z'), 'Europe/Berlin', '21:00', '07:00')).toBeNull();
+
+    const a = await user(app, 'Ruhig');
+    await a.patch('/api/settings', { quietStart: '00:00', quietEnd: '23:59' });
+    await a.post('/api/push/subscribe', { ...sub('x'), endpoint: 'https://web.push.apple.com/gone-1' });
+    await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'x', dueAt: new Date(Date.now() - 60_000).toISOString() });
+    const mine = () => pushLog.filter((p) => p.target.endpoint.endsWith('gone-1')).length;
+    await runReminderCycle(sql, fakeSender);
+    expect(mine()).toBe(0); // Ruhezeit: nichts zugestellt
+    await a.patch('/api/settings', { quietStart: '00:00', quietEnd: '00:00' });
+    await sql`UPDATE notifications SET next_send_at = now() - interval '1 minute' WHERE user_id = ${a.id}`;
+    await runReminderCycle(sql, fakeSender);
+    expect(mine()).toBeGreaterThanOrEqual(1);
+    expect((await a.get('/api/push/devices')).body).toHaveLength(0); // "gone" entfernt
+  });
+
+  it('verbindliche Fristen werden vorab angekündigt, Planung erinnert am eingestellten Termin', async () => {
+    const a = await user(app, 'Fristig');
+    await a.patch('/api/settings', { quietStart: '00:00', quietEnd: '00:00' });
+    await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'Widerspruch', dueAt: days(2), isHardDeadline: true });
+    await runReminderCycle(sql, fakeSender);
+    const n = (await a.get('/api/notifications')).body;
+    expect(n.some((x: any) => x.kind === 'frist')).toBe(true);
+    expect(n.some((x: any) => x.kind === 'planung')).toBe(true); // noch nie geplant, Termin liegt in der Vergangenheit
+    await a.post('/api/planning/sessions', {});
+    await runReminderCycle(sql, fakeSender);
+    const after = (await a.get('/api/notifications')).body.find((x: any) => x.kind === 'planung');
+    expect(after.resolvedAt).not.toBeNull();
   });
 });
