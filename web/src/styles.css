@@ -188,3 +188,5 @@ details.history summary { cursor: pointer; min-height: var(--touch); display: fl
 .auth { max-width: 400px; margin: 10vh auto; padding: 0 16px; }
 .scope-select { max-width: 220px; margin: 0; min-height: 40px; padding: 6px 10px; font-size: 0.9rem; }
 mark { background: var(--warn-bg); color: inherit; }
+
+@media (max-width: 420px) { .hide-narrow { display: none; } }

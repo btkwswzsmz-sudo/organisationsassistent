@@ -10,8 +10,8 @@
 | `cases` | **Vorgänge** | Titel, Beschreibung, Kategorie, Schlagwörter, Status (aktiv/ruhend/abgeschlossen/archiviert), Priorität, Verantwortlich, Version, Volltextindex |
 | `case_links` | Verknüpfte Vorgänge | nur innerhalb eines Arbeitsbereichs |
 | `contacts`, `case_contacts` | Ansprechpartner, Zuordnung mit Rolle | |
-| `tasks` | Aufgaben, Rückfragen, Erinnerungen, Fristen | Typ, 7 Status, Fälligkeit + Zeitfenster, `is_hard_deadline` + Art, Zuständig, Wiederholung, Abhängigkeit, Benachrichtigung, Ergebnis, Verschiebungszähler, Version |
-| `notes` | Notizen und Gesprächsergebnisse | Art notiz/gespraech |
+| `tasks` | Aufgaben, Rückfragen, Erinnerungen, Fristen | Typ, 7 Status, Fälligkeit + Zeitfenster, `is_hard_deadline` + Art, Zuständig, Wiederholung, Abhängigkeit, Benachrichtigung, Ergebnis, Verschiebungszähler, eigene Wiedervorlage `follow_up_at` (unabhängig von Frist), Version |
+| `notes` | Notizen und Gesprächsergebnisse | Art notiz/gespraech; Bezug auf Vorgang und/oder Aufgabe (`task_id`) |
 | `inbox_items` | Eingangskorb | Status neu/zugeordnet/verworfen |
 | `change_events` | Unveränderliche Historie | Herkunft, Initiator, Freigebender, Ausführender, Vorschlags-/Freigabe-/Ausführungszeit, vorher/nachher, Grund |
 

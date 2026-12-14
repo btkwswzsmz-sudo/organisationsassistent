@@ -16,8 +16,14 @@ export type TaskRow = {
   dueAt: Date | null; windowEndAt: Date | null; isHardDeadline: boolean; deadlineKind: string | null;
   recurrence: { freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; interval: number } | null;
   postponeCount: number; version: number; assigneeUserId: string | null; description: string;
-  dependsOnTaskId: string | null; notify: unknown; resultNote: string;
+  dependsOnTaskId: string | null; notify: unknown; resultNote: string; followUpAt: Date | null;
 };
+
+/** Letzte dokumentierte Notiz und Anzahl je Aufgabe (für die Anzeige an der Aufgabe). */
+export const lastNoteSql = (sql: Sql) => sql`
+  (SELECT json_build_object('body', n.body, 'createdAt', n.created_at) FROM notes n
+   WHERE n.task_id = t.id ORDER BY n.created_at DESC LIMIT 1) AS last_note,
+  (SELECT count(*)::int FROM notes n WHERE n.task_id = t.id) AS note_count`;
 
 const DONE = ['erledigt', 'nicht_erforderlich'];
 const taskType = z.enum(['aktion', 'rueckfrage', 'erinnerung']);
@@ -39,6 +45,7 @@ const fields = {
   recurrence: recurrence.nullable(),
   dependsOnTaskId: uuid.nullable(),
   notify: z.object({ enabled: z.boolean() }),
+  followUpAt: nullableDate,
 };
 const createBody = z.object({
   workspaceId: uuid,
@@ -56,6 +63,7 @@ const createBody = z.object({
   recurrence: fields.recurrence.optional(),
   dependsOnTaskId: fields.dependsOnTaskId.optional(),
   notify: fields.notify.default({ enabled: true }),
+  followUpAt: fields.followUpAt.optional(),
 });
 const patchBody = z
   .object({
@@ -105,7 +113,8 @@ export async function taskRoutes(app: FastifyInstance) {
       q.view === 'warteliste' ? sql`AND (t.status = 'warten' OR (t.type = 'rueckfrage' AND t.status NOT IN ('erledigt', 'nicht_erforderlich')))` :
       q.view === 'erledigt' ? sql`AND t.status IN ('erledigt', 'nicht_erforderlich')` : sql``;
     const rows = await sql`
-      SELECT t.*, c.title AS case_title, k.name AS contact_name, u.display_name AS assignee_name, w.name AS workspace_name
+      SELECT t.*, c.title AS case_title, k.name AS contact_name, u.display_name AS assignee_name, w.name AS workspace_name,
+        ${lastNoteSql(sql)}
       FROM tasks t
       JOIN workspaces w ON w.id = t.workspace_id
       LEFT JOIN cases c ON c.id = t.case_id
@@ -113,7 +122,7 @@ export async function taskRoutes(app: FastifyInstance) {
       LEFT JOIN users u ON u.id = t.assignee_user_id
       WHERE t.workspace_id = ANY(${ws}::uuid[]) ${view}
         ${q.caseId ? sql`AND t.case_id = ${q.caseId}` : sql``}
-      ORDER BY t.due_at NULLS LAST, t.created_at
+      ORDER BY coalesce(t.follow_up_at, t.due_at) NULLS LAST, t.created_at
       LIMIT 1000`;
     return rows.map(omitSearch);
   });
@@ -126,12 +135,12 @@ export async function taskRoutes(app: FastifyInstance) {
     const task = await sql.begin(async (tx) => {
       const [t] = await tx`
         INSERT INTO tasks (workspace_id, case_id, contact_id, title, description, type, priority, due_at, window_end_at,
-          is_hard_deadline, deadline_kind, assignee_user_id, recurrence, depends_on_task_id, notify, created_by)
+          is_hard_deadline, deadline_kind, assignee_user_id, recurrence, depends_on_task_id, notify, follow_up_at, created_by)
         VALUES (${body.workspaceId}, ${body.caseId ?? null}, ${body.contactId ?? null}, ${body.title}, ${body.description},
           ${body.type}, ${body.priority}, ${body.dueAt ?? null}, ${body.windowEndAt ?? null}, ${body.isHardDeadline},
           ${body.isHardDeadline ? (body.deadlineKind ?? 'sonstig') : null}, ${body.assigneeUserId ?? req.user.id},
           ${body.recurrence ? tx.json(body.recurrence) : null}, ${body.dependsOnTaskId ?? null}, ${tx.json(body.notify)},
-          ${req.user.id})
+          ${body.followUpAt ?? null}, ${req.user.id})
         RETURNING *`;
       if (body.caseId) await tx`UPDATE cases SET updated_at = now() WHERE id = ${body.caseId}`;
       await recordChange(tx as never, {
@@ -150,8 +159,11 @@ export async function taskRoutes(app: FastifyInstance) {
       SELECT e.id, e.action, e.origin, e.executed_at, e.before, e.after, e.reason, u.display_name AS initiator_name
       FROM change_events e LEFT JOIN users u ON u.id = e.initiator_user_id
       WHERE e.entity_type = 'task' AND e.entity_id = ${id} ORDER BY e.executed_at DESC, e.id DESC LIMIT 100`;
+    const notes = await sql`
+      SELECT n.id, n.body, n.kind, n.created_at, u.display_name AS author
+      FROM notes n JOIN users u ON u.id = n.created_by WHERE n.task_id = ${id} ORDER BY n.created_at DESC`;
     const { _role, ...rest } = t;
-    return { ...omitSearch(rest), role: _role, history };
+    return { ...omitSearch(rest), role: _role, history, notes };
   });
 
   app.patch('/api/tasks/:id', async (req) => {
@@ -210,6 +222,7 @@ export async function taskRoutes(app: FastifyInstance) {
         status: body.status,
         completedAt: finishing ? new Date() : null,
         resultNote: body.resultNote,
+        followUpAt: finishing ? null : undefined,
       });
       await recordChange(tx as never, {
         workspaceId: t.workspaceId, entityType: 'task', entityId: id, caseId: t.caseId,
@@ -247,6 +260,7 @@ export async function taskRoutes(app: FastifyInstance) {
         windowEndAt: t.windowEndAt && t.dueAt ? new Date(t.windowEndAt.getTime() + shift) : null,
         status: 'verschoben',
         postponeCount: t.postponeCount + 1,
+        followUpAt: null,
       });
       await recordChange(tx as never, {
         workspaceId: t.workspaceId, entityType: 'task', entityId: id, caseId: t.caseId, action: 'postpone',
@@ -254,6 +268,49 @@ export async function taskRoutes(app: FastifyInstance) {
         reason: body.reason,
       });
       return updated;
+    });
+  });
+
+  /**
+   * Stand dokumentieren, ohne abzuschließen: Notiz an der Aufgabe (und im Vorgang),
+   * optional neuer Status und eigene Wiedervorlage. Eine verbindliche Frist (due_at) bleibt unverändert.
+   */
+  app.post('/api/tasks/:id/progress', async (req) => {
+    const { id } = idParams.parse(req.params);
+    const body = z
+      .object({
+        version: z.number().int(),
+        note: z.string().trim().max(20000).default(''),
+        status: taskStatus.exclude(['verschoben', 'erledigt', 'nicht_erforderlich']).optional(),
+        followUpAt: nullableDate.optional(),
+      })
+      .parse(req.body);
+    if (!body.note && body.status === undefined && body.followUpAt === undefined) {
+      throw new HttpError(422, 'nothing_to_do', 'Bitte Notiz, Status oder Wiedervorlage angeben');
+    }
+    const t = await loadScoped<TaskRow>(sql, 'tasks', id, req.user.id, 'editor');
+    if (DONE.includes(t.status)) throw new HttpError(422, 'task_done', 'Die Aufgabe ist bereits abgeschlossen');
+    return sql.begin(async (tx) => {
+      const updated = await versionedUpdate<TaskRow>(tx as never, 'tasks', id, body.version, {
+        status: body.status,
+        followUpAt: body.followUpAt,
+      });
+      let note = null;
+      if (body.note) {
+        [note] = await tx`
+          INSERT INTO notes (workspace_id, case_id, task_id, kind, body, created_by)
+          VALUES (${t.workspaceId}, ${t.caseId}, ${id}, 'notiz', ${body.note}, ${req.user.id})
+          RETURNING id, body, kind, created_at`;
+      }
+      if (t.caseId) await tx`UPDATE cases SET updated_at = now() WHERE id = ${t.caseId}`;
+      await recordChange(tx as never, {
+        workspaceId: t.workspaceId, entityType: 'task', entityId: id, caseId: t.caseId, action: 'progress',
+        userId: req.user.id,
+        before: { status: t.status, followUpAt: t.followUpAt },
+        after: { status: updated.status, followUpAt: updated.followUpAt },
+        reason: body.note,
+      });
+      return { task: updated, note };
     });
   });
 

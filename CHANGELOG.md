@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.0 – 14.12.2026
+- Stand dokumentieren und eigene Wiedervorlage je Aufgabe (ohne Abschluss), Notizen an Aufgaben
+
 ## 0.2.0 – 14.12.2026
 - Start als Mac-App ohne Terminal (Hintergrunddienst + Dock)
 - Spracheingabe mit lokalem Whisper (Schnellerfassung, Notizen)

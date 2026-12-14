@@ -1,6 +1,6 @@
 # Status (14.12.2026)
 
-## Implementiert und automatisiert getestet (23 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (25 API-Tests, alle grün)
 - Registrierung/Anmeldung (Argon2id, sichere Sitzungs-Cookies, Rate-Limit, Schutz vor Fremd-Ursprung)
 - Getrennte Bereiche privat/geschäftlich/gemeinsam; private Bereiche nicht teilbar; Rollen
   Eigentümer/Admin/Bearbeiter/Leser; letzter Eigentümer geschützt
@@ -21,6 +21,10 @@
 - Spracheingabe in Schnellerfassung und Notizen: Aufnahme im Browser, Umwandlung mit whisper.cpp auf dem
   eigenen Server, Text vor dem Speichern bearbeitbar, Audio wird sofort gelöscht (getestet mit Ersatzprogrammen;
   echte Erkennung auf dem Mac nach `scripts/setup-speech-mac.sh`). Ohne Einrichtung bleibt der Knopf ausgeblendet.
+
+- „Stand & Wiedervorlage“ an jeder Aufgabe: Notiz dokumentieren (auch per Sprache), Status setzen und eigene
+  Wiedervorlage mit Uhrzeit (Schnellwahl z. B. „Heute 12:00“), ohne abzuschließen. Verbindliche Fristen bleiben
+  unverändert. Die Notiz erscheint an der Aufgabe und im Vorgang. Nach Ablauf der Wiedervorlage fragt „Heute“ nach.
 
 ## Implementiert, manuell geprüft
 - Web-App (PWA) für iPhone und Mac: Heute, Themen, Vorgangsdetail, Eingangskorb, Warteliste,

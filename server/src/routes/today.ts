@@ -4,6 +4,7 @@ import { memberWorkspaceIds } from '../access.js';
 import { omitSearch } from '../crud.js';
 import { addLocal, startOfLocalDay } from '../time.js';
 import { uuid } from './util.js';
+import { lastNoteSql } from './tasks.js';
 
 /**
  * Tagescockpit: alles, was heute Aufmerksamkeit braucht – rein regelbasiert, ohne KI.
@@ -20,7 +21,8 @@ export async function todayRoutes(app: FastifyInstance) {
     const in14 = addLocal(dayStart, req.user.timeZone, 'day', 15);
 
     const open = await sql`
-      SELECT t.*, c.title AS case_title, k.name AS contact_name, w.name AS workspace_name, u.display_name AS assignee_name
+      SELECT t.*, c.title AS case_title, k.name AS contact_name, w.name AS workspace_name, u.display_name AS assignee_name,
+        ${lastNoteSql(sql)}
       FROM tasks t
       JOIN workspaces w ON w.id = t.workspace_id
       LEFT JOIN cases c ON c.id = t.case_id
@@ -29,20 +31,23 @@ export async function todayRoutes(app: FastifyInstance) {
       WHERE t.workspace_id = ANY(${ws}::uuid[])
         AND t.status NOT IN ('erledigt', 'nicht_erforderlich')
         AND (t.assignee_user_id = ${req.user.id} OR t.assignee_user_id IS NULL)
-      ORDER BY t.due_at NULLS LAST,
+      ORDER BY coalesce(t.follow_up_at, t.due_at) NULLS LAST,
         CASE t.priority WHEN 'kritisch' THEN 0 WHEN 'hoch' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END`;
     const tasks = open.map(omitSearch) as Array<Record<string, any>>;
 
-    const windowEnd = (t: Record<string, any>) => (t.windowEndAt ?? t.dueAt) as Date | null;
+    // Eigene Wiedervorlage hat Vorrang vor der Fälligkeit (Frist bleibt davon unberührt).
+    const eff = (t: Record<string, any>) => (t.followUpAt ?? t.dueAt) as Date | null;
+    const windowEnd = (t: Record<string, any>) => (t.followUpAt ?? t.windowEndAt ?? t.dueAt) as Date | null;
     // Aktive Nachfrage: Zeitfenster ist abgelaufen und seither gab es keine Aktualisierung.
     const needsCheckIn = (t: Record<string, any>) =>
-      !!windowEnd(t) && windowEnd(t)! < now && t.updatedAt < windowEnd(t)! && t.status !== 'warten';
+      !!windowEnd(t) && windowEnd(t)! < now && t.updatedAt < windowEnd(t)! && (t.status !== 'warten' || !!t.followUpAt);
 
     const checkIns = tasks.filter(needsCheckIn);
     const checkInIds = new Set(checkIns.map((t) => t.id));
-    const overdue = tasks.filter((t) => t.dueAt && t.dueAt < dayStart && !checkInIds.has(t.id));
-    const todayTasks = tasks.filter((t) => t.dueAt && t.dueAt >= dayStart && t.dueAt < dayEnd && !checkInIds.has(t.id));
-    const waiting = tasks.filter((t) => t.status === 'warten' || (t.type === 'rueckfrage' && !checkInIds.has(t.id) && !(t.dueAt && t.dueAt < dayEnd)));
+    const overdue = tasks.filter((t) => eff(t) && eff(t)! < dayStart && !checkInIds.has(t.id));
+    const todayTasks = tasks.filter((t) => eff(t) && eff(t)! >= dayStart && eff(t)! < dayEnd && !checkInIds.has(t.id));
+    const shown = new Set([...checkInIds, ...overdue.map((t) => t.id), ...todayTasks.map((t) => t.id)]);
+    const waiting = tasks.filter((t) => !shown.has(t.id) && (t.status === 'warten' || t.type === 'rueckfrage'));
     const deadlines = tasks.filter((t) => t.isHardDeadline && t.dueAt && t.dueAt < in14);
 
     // Aktive Vorgänge ohne offene Wiedervorlage oder lange nicht aktualisiert

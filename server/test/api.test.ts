@@ -316,3 +316,41 @@ describe('Spracheingabe', () => {
     delete process.env.WHISPER_MODEL;
   });
 });
+
+describe('Stand dokumentieren und eigene Wiedervorlage', () => {
+  it('Wiedervorlage ohne Abschluss, Notiz bleibt an Aufgabe und Vorgang sichtbar', async () => {
+    const a = await user(app, 'Anwalt');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Mietstreit' })).body;
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, caseId: c.id, title: 'Anwalt anrufen', dueAt: days(0) })).body;
+    const at = days(0.1);
+    const r = await a.post(`/api/tasks/${t.id}/progress`, {
+      version: 1, note: 'Anwalt nicht erreicht, Rückrufwunsch hinterlassen', status: 'warten', followUpAt: at,
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.task.status).toBe('warten');
+    expect(r.body.task.followUpAt).toBe(new Date(at).toISOString());
+    expect(r.body.task.completedAt).toBeNull();
+    const detail = (await a.get(`/api/tasks/${t.id}`)).body;
+    expect(detail.notes[0].body).toMatch(/Rückrufwunsch/);
+    expect(detail.history[0].action).toBe('progress');
+    const cd = (await a.get(`/api/cases/${c.id}`)).body;
+    expect(cd.notes[0].taskTitle).toBe('Anwalt anrufen');
+    expect(cd.tasks[0].lastNote.body).toMatch(/Rückrufwunsch/);
+    // Stale Version wird abgelehnt
+    expect((await a.post(`/api/tasks/${t.id}/progress`, { version: 1, note: 'x' })).status).toBe(409);
+  });
+
+  it('Wiedervorlage ändert keine verbindliche Frist und löst danach eine Nachfrage aus', async () => {
+    const a = await user(app, 'FristWv');
+    const due = days(5);
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'Klagefrist', dueAt: due, isHardDeadline: true })).body;
+    const r = await a.post(`/api/tasks/${t.id}/progress`, { version: 1, note: 'Unterlagen angefordert', status: 'warten', followUpAt: days(1) });
+    expect(r.status).toBe(200);
+    expect(r.body.task.dueAt).toBe(new Date(due).toISOString());
+    // Wiedervorlage-Zeitpunkt verstrichen, keine Aktualisierung seither -> Nachfrage
+    await sql`UPDATE tasks SET follow_up_at = now() - interval '1 hour', updated_at = now() - interval '2 hours' WHERE id = ${t.id}`;
+    const today = (await a.get('/api/today')).body;
+    expect(today.checkIns.map((x: any) => x.id)).toContain(t.id);
+    expect(today.checkIns[0].lastNote.body).toBe('Unterlagen angefordert');
+  });
+});

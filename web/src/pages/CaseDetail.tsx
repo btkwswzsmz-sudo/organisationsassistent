@@ -19,7 +19,7 @@ interface CaseDetail {
   workspace: { id: string; name: string; kind: string };
   tasks: Task[];
   contacts: Array<{ id: string; name: string; organisation: string; email: string; phone: string; role: string }>;
-  notes: Array<{ id: string; kind: string; body: string; createdAt: string; author: string }>;
+  notes: Array<{ id: string; kind: string; body: string; createdAt: string; author: string; taskId: string | null; taskTitle: string | null }>;
   links: Array<{ id: string; title: string; status: string }>;
 }
 
@@ -128,7 +128,7 @@ export function CaseDetailPage() {
       <ul className="list">
         {c.notes.map((n) => (
           <li key={n.id} className="card">
-            <div className="meta">{n.kind === 'gespraech' && <span className="badge info">Gespräch</span>}<span>{formatFull(n.createdAt)}</span><span>· {n.author}</span></div>
+            <div className="meta">{n.kind === 'gespraech' && <span className="badge info">Gespräch</span>}{n.taskTitle && <span className="badge">zu: {n.taskTitle}</span>}<span>{formatFull(n.createdAt)}</span><span>· {n.author}</span></div>
             <div style={{ whiteSpace: 'pre-wrap' }}>{n.body}</div>
           </li>
         ))}

@@ -25,10 +25,10 @@ export async function searchRoutes(app: FastifyInstance) {
           ts_rank(t.search, query.tsq) + (CASE WHEN t.title ILIKE ${like} THEN 1 ELSE 0 END)
         FROM tasks t, query WHERE t.workspace_id = ANY(${ws}::uuid[]) AND (t.search @@ query.tsq OR t.title ILIKE ${like})
         UNION ALL
-        SELECT 'note', n.id, c.title, n.case_id, n.workspace_id,
+        SELECT 'note', n.id, coalesce(c.title, t.title), n.case_id, n.workspace_id,
           ts_headline('german', n.body, query.tsq, 'MaxWords=20, MinWords=5'),
           ts_rank(n.search, query.tsq)
-        FROM notes n JOIN cases c ON c.id = n.case_id, query
+        FROM notes n LEFT JOIN cases c ON c.id = n.case_id LEFT JOIN tasks t ON t.id = n.task_id, query
         WHERE n.workspace_id = ANY(${ws}::uuid[]) AND (n.search @@ query.tsq OR n.body ILIKE ${like})
         UNION ALL
         SELECT 'contact', k.id, k.name, NULL, k.workspace_id, k.organisation,

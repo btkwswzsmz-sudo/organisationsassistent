@@ -7,8 +7,9 @@ import {
   addDays, deadlineKindLabel, formatDue, formatFull, fromLocalInput, isOverdue, priorityLabel, recurrenceLabel,
   statusLabel, toLocalInput, typeLabel,
 } from '../format';
-import { IconCheck, IconEdit, IconHourglass, IconLock, IconRepeat } from '../icons';
+import { IconCheck, IconClock, IconEdit, IconLock, IconRepeat } from '../icons';
 import { Dialog } from './Dialog';
+import { MicButton } from './MicButton';
 import { TaskEditor } from './TaskEditor';
 
 const DONE: TaskStatus[] = ['erledigt', 'nicht_erforderlich'];
@@ -59,24 +60,35 @@ export function TaskItem({ task: t, showCase = true, checkIn = false }: { task: 
                 {t.windowEndAt && ` – ${formatDue(t.windowEndAt)}`}
               </span>
             )}
+            {t.followUpAt && !done && (
+              <span className={isOverdue(t.followUpAt) ? 'overdue' : undefined}>
+                <IconClock size={13} /> Wiedervorlage {formatDue(t.followUpAt)}
+              </span>
+            )}
             {showCase && t.caseTitle && <Link to={`/themen/${t.caseId}`}>{t.caseTitle}</Link>}
             {t.contactName && <span>· {t.contactName}</span>}
             {t.assigneeName && t.assigneeUserId !== user.id && <span>· für {t.assigneeName}</span>}
             <TaskBadges t={t} />
           </div>
+          {t.lastNote && (
+            <div className="muted" style={{ fontSize: '0.9rem' }}>
+              Zuletzt ({formatDue(t.lastNote.createdAt)}): {t.lastNote.body}
+              {(t.noteCount ?? 0) > 1 && ` · ${t.noteCount} Einträge`}
+            </div>
+          )}
           {t.resultNote && <div className="muted" style={{ fontSize: '0.9rem' }}>Ergebnis: {t.resultNote}</div>}
           {checkIn && !done && (
             <div className="wrap" style={{ marginTop: 8 }}>
               <button className="btn small primary" onClick={() => setDialog('complete')}>Erledigt</button>
-              <button className="btn small" onClick={() => setDialog('status')}>Stand melden</button>
+              <button className="btn small" onClick={() => setDialog('status')}>Stand & Wiedervorlage</button>
               <button className="btn small" onClick={() => setDialog('postpone')} disabled={t.isHardDeadline}>Verschieben</button>
             </div>
           )}
         </div>
         {!done && !checkIn && (
           <>
-            <button className="iconbtn" aria-label={`Stand von „${t.title}“ melden`} onClick={() => setDialog('status')}>
-              <IconHourglass size={18} />
+            <button className="btn small" aria-label={`Stand dokumentieren oder Wiedervorlage für „${t.title}“ setzen`} onClick={() => setDialog('status')}>
+              <IconClock size={16} /> <span className="hide-narrow">Wiedervorlage</span>
             </button>
             <button className="iconbtn" aria-label={`„${t.title}“ bearbeiten`} onClick={() => setDialog('edit')}>
               <IconEdit size={18} />
@@ -184,39 +196,80 @@ function FollowUpDialog({ task, suggestion, onClose }: { task: Task; suggestion:
   );
 }
 
+/** Stand dokumentieren: Notiz, Status und eigene Wiedervorlage in einem Schritt, ohne abzuschließen. */
 function StatusDialog({ task, onClose, onPostpone }: { task: Task; onClose: () => void; onPostpone: () => void }) {
   const invalidate = useInvalidate();
   const onError = useErrorToast();
-  const [note, setNote] = useState(task.resultNote ?? '');
-  const set = async (status: TaskStatus) => {
+  const { toast } = useApp();
+  const [note, setNote] = useState('');
+  const [status, setStatus] = useState<TaskStatus>(task.status === 'offen' || task.status === 'verschoben' ? 'warten' : task.status);
+  const [followUp, setFollowUp] = useState(toLocalInput(task.followUpAt));
+  const presets = followUpPresets();
+
+  const save = async () => {
     try {
-      await api(`/api/tasks/${task.id}/status`, { body: { status, version: task.version, resultNote: note || undefined } });
+      await api(`/api/tasks/${task.id}/progress`, {
+        body: { version: task.version, note, status, followUpAt: followUp ? fromLocalInput(followUp) : null },
+      });
+      toast(followUp ? `Wiedervorlage ${formatDue(fromLocalInput(followUp))} gesetzt` : 'Stand gespeichert');
       invalidate();
     } catch (e) {
       onError(e);
     }
     onClose();
   };
-  const options: TaskStatus[] = ['in_bearbeitung', 'warten', 'teilweise', 'offen', 'nicht_erforderlich'];
+  const finish = async (s: TaskStatus) => {
+    try {
+      await api(`/api/tasks/${task.id}/status`, { body: { status: s, version: task.version, resultNote: note || undefined } });
+      invalidate();
+    } catch (e) {
+      onError(e);
+    }
+    onClose();
+  };
+  const options: TaskStatus[] = ['warten', 'in_bearbeitung', 'teilweise', 'offen'];
   return (
-    <Dialog title="Stand melden" onClose={onClose} actions={<button className="btn" onClick={onClose}>Abbrechen</button>}>
-      <p><strong>{task.title}</strong> · aktuell: {statusLabel[task.status]}</p>
-      <label className="field">Notiz zum Stand <span className="hint">(optional)</span>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} />
+    <Dialog title="Stand & Wiedervorlage" onClose={onClose} actions={<>
+      <button className="btn" onClick={onClose}>Abbrechen</button>
+      <button className="btn primary" onClick={save} disabled={!note.trim() && !followUp && status === task.status}>Speichern</button>
+    </>}>
+      <p><strong>{task.title}</strong>{task.lastNote && <><br /><span className="muted">Zuletzt: {task.lastNote.body}</span></>}</p>
+      <label className="field">Was ist passiert? <span className="hint">(wird an der Aufgabe und im Vorgang dokumentiert)</span>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="z. B. Anwalt nicht erreicht, Rückrufwunsch hinterlassen" />
       </label>
-      <div className="stack">
-        <button className="btn primary" style={{ width: '100%' }} onClick={() => set('erledigt')}>Erledigt</button>
-        {options.filter((o) => o !== task.status).map((o) => (
-          <button key={o} className="btn" style={{ width: '100%' }} onClick={() => set(o)}>{statusLabel[o]}</button>
-        ))}
-        {task.isHardDeadline ? (
-          <p className="muted"><IconLock size={14} /> Verbindliche Fristen lassen sich nicht einfach verschieben.</p>
-        ) : (
-          <button className="btn" style={{ width: '100%' }} onClick={onPostpone}>Verschieben …</button>
-        )}
+      <MicButton onText={(t) => setNote((s) => (s.trim() ? s.trim() + ' ' : '') + t)} />
+      <div className="field">Stand
+        <div className="tabs" role="group" aria-label="Stand" style={{ marginTop: 4 }}>
+          {options.map((o) => <button key={o} type="button" aria-pressed={status === o} onClick={() => setStatus(o)}>{statusLabel[o]}</button>)}
+        </div>
+      </div>
+      <div className="field">Wiedervorlage
+        <div className="tabs" role="group" aria-label="Wiedervorlage" style={{ marginTop: 4 }}>
+          {presets.map(([label, iso]) => (
+            <button key={label} type="button" aria-pressed={followUp === toLocalInput(iso)} onClick={() => setFollowUp(toLocalInput(iso))}>{label}</button>
+          ))}
+          <button type="button" aria-pressed={!followUp} onClick={() => setFollowUp('')}>Keine</button>
+        </div>
+        <input type="datetime-local" value={followUp} onChange={(e) => setFollowUp(e.target.value)} aria-label="Wiedervorlage Datum und Uhrzeit" />
+      </div>
+      {task.isHardDeadline && <p className="muted"><IconLock size={14} /> Die verbindliche Frist ({formatDue(task.dueAt)}) bleibt unverändert.</p>}
+      <div className="wrap" style={{ marginTop: 8 }}>
+        <button className="btn small" onClick={() => finish('erledigt')}>Erledigt</button>
+        <button className="btn small" onClick={() => finish('nicht_erforderlich')}>Nicht mehr erforderlich</button>
+        {!task.isHardDeadline && <button className="btn small" onClick={onPostpone}>Fälligkeit verschieben …</button>}
       </div>
     </Dialog>
   );
+}
+
+/** Schnellwahl: in 1 Stunde, heute 12/15 Uhr (falls noch nicht vorbei), morgen 9 Uhr, in 3 Tagen */
+function followUpPresets(): Array<[string, string]> {
+  const now = new Date();
+  const at = (dayOffset: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + dayOffset); d.setHours(h, 0, 0, 0); return d; };
+  const list: Array<[string, Date]> = [['In 1 Std.', new Date(Math.ceil((now.getTime() + 3600_000) / 900_000) * 900_000)]];
+  for (const h of [12, 15, 17]) if (at(0, h) > new Date(now.getTime() + 30 * 60_000)) list.push([`Heute ${h}:00`, at(0, h)]);
+  list.push(['Morgen 9:00', at(1, 9)], ['In 3 Tagen', at(3, 9)]);
+  return list.map(([l, d]) => [l, d.toISOString()]);
 }
 
 function PostponeDialog({ task, onClose }: { task: Task; onClose: () => void }) {

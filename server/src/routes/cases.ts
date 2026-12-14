@@ -5,6 +5,7 @@ import { omitSearch, versionedUpdate } from '../crud.js';
 import { HttpError } from '../errors.js';
 import { diff, recordChange } from '../history.js';
 import { idParams, priority, uuid } from './util.js';
+import { lastNoteSql } from './tasks.js';
 
 type CaseRow = {
   id: string; workspaceId: string; title: string; status: string; version: number; closedAt: Date | null;
@@ -96,14 +97,15 @@ export async function caseRoutes(app: FastifyInstance) {
     const { id } = idParams.parse(req.params);
     const c = await loadScoped<CaseRow>(sql, 'cases', id, req.user.id, 'reader');
     const [tasks, contacts, notes, links, workspace] = await Promise.all([
-      sql`SELECT t.*, u.display_name AS assignee_name, k.name AS contact_name
+      sql`SELECT t.*, u.display_name AS assignee_name, k.name AS contact_name, ${lastNoteSql(sql)}
           FROM tasks t LEFT JOIN users u ON u.id = t.assignee_user_id LEFT JOIN contacts k ON k.id = t.contact_id
           WHERE t.case_id = ${id}
           ORDER BY (t.status IN ('erledigt', 'nicht_erforderlich')), t.due_at NULLS LAST, t.created_at`,
       sql`SELECT k.id, k.name, k.organisation, k.email, k.phone, cc.role
           FROM case_contacts cc JOIN contacts k ON k.id = cc.contact_id WHERE cc.case_id = ${id} ORDER BY k.name`,
-      sql`SELECT n.id, n.kind, n.body, n.created_at, u.display_name AS author
-          FROM notes n JOIN users u ON u.id = n.created_by WHERE n.case_id = ${id} ORDER BY n.created_at DESC`,
+      sql`SELECT n.id, n.kind, n.body, n.created_at, u.display_name AS author, n.task_id, t.title AS task_title
+          FROM notes n JOIN users u ON u.id = n.created_by LEFT JOIN tasks t ON t.id = n.task_id
+          WHERE n.case_id = ${id} ORDER BY n.created_at DESC`,
       sql`SELECT c2.id, c2.title, c2.status FROM case_links l
           JOIN cases c2 ON c2.id = CASE WHEN l.case_id = ${id} THEN l.linked_case_id ELSE l.case_id END
           WHERE l.case_id = ${id} OR l.linked_case_id = ${id}`,

@@ -34,6 +34,7 @@ export interface Task {
   deadlineKind: 'rechtlich' | 'vertraglich' | 'sonstig' | null; assigneeUserId: string | null; assigneeName?: string | null;
   recurrence: { freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; interval: number } | null; resultNote: string;
   completedAt: string | null; postponeCount: number; version: number; updatedAt: string;
+  followUpAt: string | null; lastNote?: { body: string; createdAt: string } | null; noteCount?: number;
 }
 
 export interface CaseSummary {
