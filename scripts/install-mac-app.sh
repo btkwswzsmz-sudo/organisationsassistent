@@ -47,9 +47,14 @@ cat > "$PLIST" <<PLIST
 </plist>
 PLIST
 
+# Dienst neu laden. Nach "bootout" braucht launchd einen Moment, sonst schlägt "bootstrap" fehl.
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
-sleep 3
+for i in $(seq 1 20); do
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
+launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || { sleep 2; launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null || launchctl kickstart -k "gui/$(id -u)/$LABEL"; }
+for i in $(seq 1 20); do curl -fsS http://localhost:3000/api/health >/dev/null 2>&1 && break; sleep 0.5; done
 if curl -fsS http://localhost:3000/api/health >/dev/null; then
   echo "Fertig: Die App läuft unter http://localhost:3000 und startet künftig automatisch."
 else
