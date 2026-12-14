@@ -18,6 +18,7 @@ import { contactRoutes } from './routes/contacts.js';
 import { inboxRoutes } from './routes/inbox.js';
 import { todayRoutes } from './routes/today.js';
 import { searchRoutes } from './routes/search.js';
+import { speechRoutes } from './routes/speech.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -102,6 +103,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(inboxRoutes);
   await app.register(todayRoutes);
   await app.register(searchRoutes);
+  await app.register(speechRoutes);
 
   // In Produktion liefert der Server die gebaute Web-App aus.
   const webDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');

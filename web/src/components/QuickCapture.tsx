@@ -4,12 +4,12 @@ import { api } from '../api';
 import { useApp } from '../context';
 import { Dialog } from './Dialog';
 import { TaskEditor } from './TaskEditor';
+import { MicButton } from './MicButton';
 import { useInvalidate } from './TaskItem';
 
 /**
  * Schnellerfassung mit wenigen Tipps. Standardziel ist der Eingangskorb; von dort wird später zugeordnet.
- * Tipp: Auf dem iPhone kann die Diktierfunktion der Tastatur genutzt werden. Eigene Spracherfassung mit
- * EU-Verarbeitung folgt in Etappe 4.
+ * Spracheingabe über MicButton (Whisper auf dem eigenen Server).
  */
 export function QuickCapture({ onClose }: { onClose: () => void }) {
   const { writableWorkspaces, defaultWorkspaceId, toast } = useApp();
@@ -50,6 +50,7 @@ export function QuickCapture({ onClose }: { onClose: () => void }) {
         <textarea value={text} onChange={(e) => setText(e.target.value)} autoFocus
           placeholder="z. B. Frau Muster von der Hausverwaltung wegen Nebenkostenabrechnung zurückrufen" />
       </label>
+      <MicButton onText={(t) => setText((s) => (s.trim() ? s.trim() + ' ' : '') + t)} />
       {writableWorkspaces.length > 1 && (
         <label className="field">Arbeitsbereich
           <select value={ws} onChange={(e) => setWs(e.target.value)}>

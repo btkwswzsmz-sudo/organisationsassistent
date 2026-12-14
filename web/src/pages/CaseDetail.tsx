@@ -9,6 +9,7 @@ import { TaskItem, useInvalidate } from '../components/TaskItem';
 import { Dialog } from '../components/Dialog';
 import { caseStatusLabel, formatFull, priorityLabel } from '../format';
 import { CaseEditor } from './Cases';
+import { MicButton } from '../components/MicButton';
 import { IconBack, IconEdit, IconPlus } from '../icons';
 
 interface CaseDetail {
@@ -114,6 +115,7 @@ export function CaseDetailPage() {
           <label className="field"><span className="sr-only">Neue Notiz</span>
             <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Notiz oder Gesprächsergebnis festhalten …" />
           </label>
+          <MicButton onText={(t) => setNote((s) => (s.trim() ? s.trim() + ' ' : '') + t)} />
           <div className="wrap">
             <select value={noteKind} onChange={(e) => setNoteKind(e.target.value as 'notiz' | 'gespraech')} style={{ width: 'auto', margin: 0 }} aria-label="Art der Notiz">
               <option value="notiz">Notiz</option>

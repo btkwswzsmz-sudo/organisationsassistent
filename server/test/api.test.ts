@@ -285,3 +285,34 @@ describe('Schutz vor Passwort-Raten', () => {
     expect(codes).toEqual([401, 401, 401, 429]);
   });
 });
+
+describe('Spracheingabe', () => {
+  const audio = Buffer.from('fake-audio-data');
+  const send = (cookie: string) =>
+    app.inject({ method: 'POST', url: '/api/speech/transcribe', headers: { cookie, 'content-type': 'audio/webm' }, payload: audio });
+
+  it('ohne eingerichtetes Modell klare Meldung statt Fehlfunktion', async () => {
+    delete process.env.WHISPER_MODEL;
+    const a = await user(app, 'Stt0');
+    expect((await a.get('/api/speech/status')).body.available).toBe(false);
+    expect((await send(a.cookie)).statusCode).toBe(503);
+  });
+
+  it('wandelt Aufnahme um, löscht temporäre Dateien und verlangt Anmeldung', async () => {
+    const dir = new URL('./fixtures/', import.meta.url).pathname;
+    process.env.WHISPER_MODEL = '/tmp/fake-model.bin';
+    process.env.FFMPEG_CMD = dir + 'fake-ffmpeg.sh';
+    process.env.WHISPER_CMD = dir + 'fake-whisper.sh';
+    const { readdir } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const before = (await readdir(tmpdir())).filter((f) => f.startsWith('orga-stt-')).length;
+    const a = await user(app, 'Stt1');
+    const r = await send(a.cookie);
+    expect(r.statusCode).toBe(200);
+    expect(r.json().text).toBe('Frau Muster wegen Nebenkosten zurückrufen');
+    const after = (await readdir(tmpdir())).filter((f) => f.startsWith('orga-stt-')).length;
+    expect(after).toBe(before);
+    expect((await send('')).statusCode).toBe(401);
+    delete process.env.WHISPER_MODEL;
+  });
+});

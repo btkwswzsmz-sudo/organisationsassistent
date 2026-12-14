@@ -1,6 +1,6 @@
 # Status (14.12.2026)
 
-## Implementiert und automatisiert getestet (21 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (23 API-Tests, alle grün)
 - Registrierung/Anmeldung (Argon2id, sichere Sitzungs-Cookies, Rate-Limit, Schutz vor Fremd-Ursprung)
 - Getrennte Bereiche privat/geschäftlich/gemeinsam; private Bereiche nicht teilbar; Rollen
   Eigentümer/Admin/Bearbeiter/Leser; letzter Eigentümer geschützt
@@ -15,6 +15,13 @@
 - Tagescockpit mit aktiven Nachfragen, Überfälligem, Fristen, Vorgängen ohne Wiedervorlage
 - Eingangskorb mit Zuordnung (Notiz/Aufgabe), deutsche Volltextsuche
 
+## Neu am 14.12.2026
+- Mac: App startet als Hintergrunddienst (LaunchAgent) und lässt sich über Safari ins Dock legen
+  (`scripts/install-mac-app.sh`)
+- Spracheingabe in Schnellerfassung und Notizen: Aufnahme im Browser, Umwandlung mit whisper.cpp auf dem
+  eigenen Server, Text vor dem Speichern bearbeitbar, Audio wird sofort gelöscht (getestet mit Ersatzprogrammen;
+  echte Erkennung auf dem Mac nach `scripts/setup-speech-mac.sh`). Ohne Einrichtung bleibt der Knopf ausgeblendet.
+
 ## Implementiert, manuell geprüft
 - Web-App (PWA) für iPhone und Mac: Heute, Themen, Vorgangsdetail, Eingangskorb, Warteliste,
   Ansprechpartner, Suche, Arbeitsbereiche/Mitglieder, Schnellerfassung, hell/dunkel.
@@ -22,7 +29,7 @@
 
 ## Noch nicht vorhanden (bewusst, nicht simuliert)
 - Planung und Assistent sind als „noch nicht verfügbar“ gekennzeichnet
-- Dokumente, Sprache/Audio, Push, Passkeys, KI, Kalender, Backups, Hosting
+- Dokumente, Audio-Datei-Upload, Echtzeitgespräche, Sprachausgabe, Push, Passkeys, KI, Kalender, Backups, Hosting
 - Echte iPhone-Prüfung (Safari/Home-Bildschirm) steht aus
 
 ## Extern blockiert / Entscheidungen offen

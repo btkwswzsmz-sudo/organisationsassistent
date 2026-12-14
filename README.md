@@ -34,6 +34,11 @@ im Hintergrund unter <http://localhost:3000>. In Safari diese Adresse öffnen un
 wählen: Dann startet sie wie jede andere App aus dem Dock. Entfernen: `./scripts/uninstall-mac-app.sh`.
 Nach einem Update (`git pull`) das Installationsskript erneut ausführen.
 
+## Spracheingabe einrichten (Mac)
+
+`./scripts/setup-speech-mac.sh` installiert whisper.cpp und ffmpeg und lädt ein deutschfähiges Modell (ca. 550 MB).
+Die Erkennung läuft vollständig lokal. Danach erscheint in der Schnellerfassung und bei Notizen der Knopf „Sprechen“.
+
 ## Produktionsähnlicher Start
 
 ```bash

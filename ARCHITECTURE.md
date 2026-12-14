@@ -54,7 +54,9 @@ web/      React 19 + Vite + vite-plugin-pwa, TanStack Query, React Router
 | Dateien, Audio | Hetzner Object Storage | Deutschland | offen |
 | Backups | verschlüsselt (restic/pgBackRest), getrennter Speicher | EU | offen |
 | Web-Push | Apple Push Service (für iOS zwingend) | **USA möglich** – nur Hinweistext ohne Inhalte senden | zu dokumentieren |
-| KI / Transkription / Echtzeit-Audio | Anbieter mit nachgewiesener EU-Verarbeitung | **ungeklärt** | Entscheidung vor Etappe 4 |
+| Spracheingabe (Transkription) | **whisper.cpp auf dem eigenen Server** (jetzt Mac, später Server in DE); Audio wird nach Umwandlung gelöscht | lokal / Deutschland | ✅ entschieden 14.12.2026 |
+| KI-Assistent / Echtzeit-Audio | Anbieter mit nachgewiesener EU-Verarbeitung | **ungeklärt** | Entscheidung vor Etappe 4 |
+| Sprachausgabe (weibliche Stimme) | Systemstimmen des Geräts (z. B. deutsche Frauenstimme in macOS/iOS), lokal | Gerät | geplant Etappe 4 |
 
 Grundsatz: EU-Hosting allein belegt keine EU-Verarbeitung. Vor jeder Integration werden Datenflüsse,
 Regionen und Unterauftragnehmer dokumentiert und dir zur Entscheidung vorgelegt.
