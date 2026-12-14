@@ -1,6 +1,14 @@
-# Status (14.12.2026, Version 0.6.0)
+# Status (14.12.2026, Version 0.7.0)
 
-## Implementiert und automatisiert getestet (52 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (57 API-Tests, alle grün)
+
+## Etappe 4 (in Arbeit)
+- ✅ Assistentin (Text + Spracheingabe + Vorlesen), Vorschläge nur mit Freigabe, Tagesgrenze. Getestet mit einer
+  KI-Attrappe (API-Tests und Browser Mac/iPhone). Version 0.6.0 läuft auf dem Server; 0.7.0 noch nicht.
+- ⏳ Live-Betrieb: Norman legt AWS-Konto an (Frankfurt, Budget 30 €, Claude-Zugang, Bedrock-API-Schlüssel);
+  Schlüssel kommt über den Schlüsselbund des Macs in `deploy/.env` (`AI_PROVIDER=bedrock`).
+- ○ Freihändiger Gesprächsmodus (Zuhören nach dem Vorlesen), Vorschläge aus der Assistentin in der 14-Tage-Planung
+
 
 ## Version 0.6.0: alle 25 Punkte des Testberichts behoben (noch nicht auf dem Server)
 - Details im CHANGELOG. Browser-Test (Mac-Größe und iPhone 13) für Schnellerfassung, Eingangskorb mit Rückgängig,

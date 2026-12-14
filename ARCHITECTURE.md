@@ -55,8 +55,22 @@ web/      React 19 + Vite + vite-plugin-pwa, TanStack Query, React Router
 | Backups | restic, verschlüsselt, Hetzner Storage Box BX11 | Deutschland | ✅ täglich, Wiederherstellung getestet |
 | Web-Push | Push-Dienst des Browsers (Apple, Google, Mozilla, Microsoft); Nachricht Ende-zu-Ende verschlüsselt (RFC 8291), enthält nur einen neutralen Satz und einen Link | **Drittland möglich** (Zustellung) | ✅ von Norman am 14.12.2026 so freigegeben |
 | Spracheingabe (Transkription) | **whisper.cpp auf dem eigenen Server** (jetzt Mac, später Server in DE); Audio wird nach Umwandlung gelöscht | lokal / Deutschland | ✅ entschieden 14.12.2026 |
-| KI-Assistent / Echtzeit-Audio | Anbieter mit nachgewiesener EU-Verarbeitung | **ungeklärt** | Entscheidung vor Etappe 4 |
+| KI-Assistentin | Claude über Amazon Bedrock, Region eu-central-1 (Frankfurt), regionaler Endpunkt | EU | Entschieden 14.12.2026 (Norman); nur Text der Anfrage, kein Training |
+| Sprachausgabe (Vorlesen) | Stimme des eigenen Geräts (Web Speech API) | bleibt auf dem Gerät | keine Übertragung |
 | Sprachausgabe (weibliche Stimme) | Systemstimmen des Geräts (z. B. deutsche Frauenstimme in macOS/iOS), lokal | Gerät | geplant Etappe 4 |
 
 Grundsatz: EU-Hosting allein belegt keine EU-Verarbeitung. Vor jeder Integration werden Datenflüsse,
 Regionen und Unterauftragnehmer dokumentiert und dir zur Entscheidung vorgelegt.
+
+## KI-Assistentin (ab 0.7.0)
+- `server/src/ai/provider.ts`: austauschbarer Anbieter (derzeit Amazon Bedrock, nur EU-Regionen erlaubt). Ohne
+  `AI_PROVIDER` ist die Assistentin aus; alle übrigen Funktionen laufen ohne KI.
+- `server/src/ai/assistant.ts`: Gesprächsschleife mit Werkzeugen. Lese-Werkzeuge rufen die normalen API-Routen
+  mit der Sitzung der Person auf (gleiche Rechte, gleiche Mandantentrennung). Schreibende Werkzeuge erzeugen nur
+  Einträge in `assistant_proposals`; ausgeführt wird erst nach „Übernehmen“ (Historie: Herkunft `ki`, Freigabe
+  durch die Person). Verbindliche Fristen sind über die Assistentin nicht änderbar.
+- Modell: Claude Opus 5.5 (`anthropic.claude-opus-5-5`, über `AI_MODEL` änderbar), geringe Denktiefe für kurze
+  Antwortzeiten, Prompt-Caching für den festen Teil der Anweisungen. Tagesgrenze je Person (`ai_usage`).
+- Ablehnungen des Modells (`stop_reason: refusal`) werden als kurze Meldung angezeigt; ein automatischer
+  Rückfall auf ein anderes Modell ist bewusst nicht eingebaut (in einem Organisationsassistenten kaum relevant).
+- Sprache: Eingabe über Whisper auf dem eigenen Server, Ausgabe mit einer weiblichen deutschen Gerätestimme.

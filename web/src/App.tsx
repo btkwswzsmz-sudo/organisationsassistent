@@ -19,6 +19,7 @@ import { NotYetPage } from './pages/NotYet';
 import { PlanningPage, PlanningSessionPage } from './pages/Planning';
 import { NotificationsPage, useNotices } from './pages/Notifications';
 import { TaskDetailPage } from './pages/TaskDetail';
+import { AssistantPage, ConversationPage } from './pages/Assistant';
 
 const USER_KEY = 'orga:user';
 function cachedUser(): User | null {
@@ -79,7 +80,7 @@ const mainNav: NavItem[] = [
   ['/', 'Heute', IconToday],
   ['/themen', 'Vorgänge', IconFolder],
   ['/planung', 'Planung', IconPlan],
-  ['/assistent', 'Assistent', IconAssistant],
+  ['/assistent', 'Assistentin', IconAssistant],
 ];
 const extraNav: Array<[string, string, (p: { size?: number }) => ReactNode]> = [
   ['/eingang', 'Eingangskorb', IconInbox],
@@ -148,7 +149,8 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
           <Route path="/planung" element={<PlanningPage />} />
           <Route path="/planung/:id" element={<PlanningSessionPage />} />
           <Route path="/erinnerungen" element={<NotificationsPage />} />
-          <Route path="/assistent" element={<NotYetPage title="Assistent" stage="Etappe 4" text="Hier entsteht der KI-Assistent für Text und Sprache. Vorher klären wir gemeinsam, welcher Anbieter Daten nachweislich in der EU verarbeitet." />} />
+          <Route path="/assistent" element={<AssistantPage />} />
+          <Route path="/assistent/:id" element={<ConversationPage />} />
           <Route path="*" element={<NotYetPage title="Seite nicht gefunden" text="Diese Seite gibt es nicht." />} />
         </Routes>
       </main>

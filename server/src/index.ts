@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { createDb } from './db.js';
 import { migrate } from './migrate.js';
 import { startReminderService } from './notify.js';
+import { providerFromEnv } from './ai/provider.js';
 
 const sql = createDb(config.databaseUrl);
 await migrate(sql);
@@ -10,6 +11,7 @@ const app = await buildApp({
   sql,
   logger: true,
   allowRegistration: process.env.ALLOW_REGISTRATION !== 'false',
+  aiProvider: await providerFromEnv(),
 });
 await app.listen({ port: config.port, host: '0.0.0.0' });
 const stopReminders = startReminderService(sql, app.log);

@@ -122,6 +122,12 @@ export async function privacyRoutes(app: FastifyInstance) {
       hinweis: 'Vollständiger Export des Organisationsassistenten. Dateien sind als Metadaten enthalten und einzeln in der App herunterladbar.',
       konto: (await sql`SELECT id, email, display_name, time_zone, created_at FROM users WHERE id = ${uid}`)[0],
       einstellungen: (await sql`SELECT * FROM user_settings WHERE user_id = ${uid}`)[0] ?? null,
+      assistentinGespraeche: await sql`SELECT c.id, c.title, c.created_at,
+        (SELECT coalesce(json_agg(json_build_object('rolle', m.role, 'text', m.display_text, 'zeit', m.created_at) ORDER BY m.created_at), '[]')
+         FROM assistant_messages m WHERE m.conversation_id = c.id AND m.display_text <> '') AS nachrichten,
+        (SELECT coalesce(json_agg(json_build_object('vorschlag', p.summary, 'status', p.status, 'zeit', p.created_at) ORDER BY p.created_at), '[]')
+         FROM assistant_proposals p WHERE p.conversation_id = c.id) AS vorschlaege
+        FROM assistant_conversations c WHERE c.user_id = ${uid} ORDER BY c.created_at`,
       arbeitsbereiche: await sql`SELECT w.*, m.role FROM workspaces w JOIN memberships m ON m.workspace_id = w.id AND m.user_id = ${uid}`,
       vorgaenge: strip(await inWs('cases')),
       aufgaben: strip(await inWs('tasks')),
@@ -166,7 +172,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx`DELETE FROM memberships WHERE user_id = ${uid}`;
       await tx`UPDATE tasks SET assignee_user_id = NULL WHERE assignee_user_id = ${uid}`;
       await tx`UPDATE cases SET responsible_user_id = NULL WHERE responsible_user_id = ${uid}`;
-      for (const table of ['sessions', 'passkeys', 'push_subscriptions', 'notifications', 'planning_sessions', 'user_settings', 'webauthn_challenges']) {
+      for (const table of ['sessions', 'passkeys', 'push_subscriptions', 'notifications', 'planning_sessions', 'user_settings', 'webauthn_challenges', 'assistant_conversations', 'assistant_proposals', 'ai_usage']) {
         await tx`DELETE FROM ${tx(table)} WHERE user_id = ${uid}`;
       }
       // Personendaten entfernen; die leere Hülle bleibt, damit Einträge in geteilten Bereichen gültig bleiben.

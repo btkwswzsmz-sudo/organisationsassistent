@@ -25,6 +25,8 @@ import { passkeyRoutes } from './routes/passkeys.js';
 import { settingsRoutes } from './routes/settings.js';
 import { planningRoutes } from './routes/planning.js';
 import { pushRoutes } from './routes/push.js';
+import { assistantRoutes } from './routes/assistant.js';
+import type { AiProvider } from './ai/provider.js';
 import { privacyRoutes } from './routes/privacy.js';
 import type { PushSender } from './notify.js';
 
@@ -45,6 +47,8 @@ export interface AppOptions {
   pushSender?: PushSender;
   /** Max. Anmelde-/Registrierungsversuche pro Minute und IP (Standard 10). */
   authRateLimit?: number;
+  /** KI-Anbieter für die Assistentin; null/fehlend = Assistentin aus (App funktioniert ohne KI). */
+  aiProvider?: AiProvider | null;
 }
 
 const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/register', '/api/auth/passkey/options', '/api/auth/passkey/verify']);
@@ -136,6 +140,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(settingsRoutes);
   await app.register(planningRoutes);
   await app.register(pushRoutes, { sender: opts.pushSender });
+  await app.register(assistantRoutes, { provider: opts.aiProvider ?? null });
   await app.register(privacyRoutes);
   await app.register(passkeyRoutes, { rateLimit: opts.authRateLimit ?? 10 });
 

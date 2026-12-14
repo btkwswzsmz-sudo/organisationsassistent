@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 – 14.12.2026 (Etappe 4, Teil 1: Assistentin)
+- Seite „Assistentin“: schreiben oder sprechen, Antworten mit weiblicher Stimme des Geräts vorlesen (Stimme wählbar)
+- Sie liest Vorgänge, Aufgaben, Fristen und die Tagesübersicht mit deinen Rechten und schlägt Aufgaben,
+  Wiedervorlagen, Notizen und Vorgänge vor – geändert wird erst nach „Übernehmen“ (Historie: Herkunft KI)
+- Anbieter: Claude über Amazon Bedrock in Frankfurt (EU); ohne Einrichtung bleibt die Assistentin aus
+- Kostenschutz: Tagesgrenze je Person; Gespräche im Datenexport, beim Konto-Löschen mit gelöscht
+- Erinnerungen zu Aufgaben ohne Vorgang führen jetzt direkt zur Aufgabe
+
 ## 0.6.0 – 14.12.2026 (Korrekturen aus dem unabhängigen Test, alle 25 Punkte)
 Datenrisiken
 - Wiederkehrende Aufgaben: erneutes Erledigen erzeugt keine doppelte Folgeaufgabe/Frist mehr; Monatsende (31.) und

@@ -868,3 +868,148 @@ describe('Korrekturen aus dem Test vom 14.12.2026', () => {
     await sql`DELETE FROM server_keys WHERE name = 'backup_status'`;
   });
 });
+
+describe('Assistentin (Etappe 4, mit Attrappe statt echter KI)', () => {
+  type Step = (messages: any[]) => { content: any[]; stop_reason: string };
+  const script: Step[] = [];
+  const seen: any[] = [];
+  const fake = {
+    name: 'Attrappe', model: 'fake',
+    create: async (params: any) => {
+      seen.push({ ...params, messages: [...params.messages] });
+      const step = script.shift();
+      if (!step) throw new Error('kein Schritt mehr im Skript');
+      const r = step(params.messages);
+      return { id: 'msg', type: 'message', role: 'assistant', model: 'fake', stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 20 }, ...r } as any;
+    },
+  };
+  const toolUse = (name: string, input: unknown, id = 'tu_' + Math.random().toString(16).slice(2)) =>
+    ({ content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use' });
+  const say = (text: string) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' });
+  let ai: FastifyInstance;
+  const as = (c: { cookie: string }) => async (method: string, url: string, payload?: unknown) => {
+    const r = await ai.inject({ method: method as never, url, payload: payload as never, headers: { cookie: c.cookie } });
+    return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
+  };
+
+  beforeAll(async () => {
+    const { buildApp } = await import('../src/app.js');
+    ai = await buildApp({ sql, authRateLimit: 10_000, pushSender: fakeSender, aiProvider: fake as never });
+  });
+  afterAll(async () => { await ai.close(); });
+
+  it('ohne eingerichteten Anbieter bleibt die Assistentin aus, der Rest funktioniert', async () => {
+    const a = await user(app, 'OhneKi');
+    expect((await a.get('/api/assistant/status')).body.enabled).toBe(false);
+    const c = await a.post('/api/assistant/conversations');
+    expect((await a.post(`/api/assistant/conversations/${c.body.id}/messages`, { text: 'Hallo' })).status).toBe(503);
+  });
+
+  it('liest mit den Rechten der Person und ändert erst nach Freigabe (Herkunft KI)', async () => {
+    const a = await user(app, 'Kira');
+    const call = as(a);
+    const ws = a.workspaces.privat;
+    const kase = (await a.post('/api/cases', { workspaceId: ws, title: 'Heizungswartung' })).body;
+    script.push(
+      () => toolUse('vorgaenge_auflisten', {}),
+      (msgs) => {
+        const result = msgs.at(-1).content[0];
+        expect(result.type).toBe('tool_result');
+        expect(result.content).toContain('Heizungswartung');
+        return toolUse('vorschlag_aufgabe_anlegen', {
+          arbeitsbereich_id: ws, vorgang_id: kase.id, titel: 'Monteur anrufen', faellig_am: days(2), begruendung: 'Wartung steht an',
+        });
+      },
+      (msgs) => {
+        expect(msgs.at(-1).content[0].content).toContain('wartet auf Freigabe');
+        return say('Ich habe vorgeschlagen, übermorgen den Monteur anzurufen.');
+      },
+    );
+    const conv = (await call('POST', '/api/assistant/conversations')).body;
+    const r = await call('POST', `/api/assistant/conversations/${conv.id}/messages`, { text: 'Was steht bei der Heizung an?' });
+    expect(r.status).toBe(200);
+    expect(r.body.text).toContain('Monteur');
+    expect(r.body.proposals).toHaveLength(1);
+    // Systemanweisung und Werkzeuge wurden mitgeschickt
+    expect(JSON.stringify(seen.at(-1).system)).toContain('änderst selbst nie Daten');
+    // Noch nichts angelegt
+    const before = await a.get(`/api/cases/${kase.id}`);
+    expect(before.body.tasks).toHaveLength(0);
+    // Freigabe
+    const ok = await call('POST', `/api/assistant/proposals/${r.body.proposals[0].id}/approve`);
+    expect(ok.status).toBe(200);
+    const after = await a.get(`/api/cases/${kase.id}`);
+    expect(after.body.tasks.map((t: any) => t.title)).toEqual(['Monteur anrufen']);
+    const [ev] = await sql`SELECT origin, approver_user_id, reason FROM change_events WHERE entity_id = ${after.body.tasks[0].id}`;
+    expect(ev.origin).toBe('ki');
+    expect(ev.approverUserId).toBe(a.id);
+    expect(ev.reason).toMatch(/Vorschlag der Assistentin/);
+    // Zweite Freigabe ist nicht möglich
+    expect((await call('POST', `/api/assistant/proposals/${r.body.proposals[0].id}/approve`)).status).toBe(409);
+    // Verlauf wird gespeichert und angezeigt
+    const full = (await call('GET', `/api/assistant/conversations/${conv.id}`)).body;
+    expect(full.messages.map((m: any) => m.role)).toEqual(['user', 'assistant']);
+    expect(full.proposals[0].status).toBe('ausgefuehrt');
+    // Folgefrage schickt den gesamten bisherigen Verlauf (inkl. Werkzeugschritte) mit
+    script.push(() => say('Gern.'));
+    await call('POST', `/api/assistant/conversations/${conv.id}/messages`, { text: 'Danke' });
+    expect(seen.at(-1).messages).toHaveLength(7);
+  });
+
+  it('fremde Daten und ungültige Vorschläge werden abgewiesen; Ablehnen ändert nichts', async () => {
+    const a = await user(app, 'Kai');
+    const b = await user(app, 'Fremd');
+    const foreign = (await b.post('/api/cases', { workspaceId: b.workspaces.privat, title: 'Geheim' })).body;
+    const call = as(a);
+    script.push(
+      () => toolUse('vorgang_lesen', { vorgang_id: foreign.id }),
+      (msgs) => {
+        expect(msgs.at(-1).content[0].content).toMatch(/^Fehler 40[34]/);
+        return toolUse('vorschlag_notiz_hinzufuegen', { vorgang_id: foreign.id, text: 'x', begruendung: 'y' });
+      },
+      (msgs) => {
+        expect(msgs.at(-1).content[0].is_error).toBe(true);
+        return toolUse('vorschlag_vorgang_anlegen', { arbeitsbereich_id: a.workspaces.privat, titel: 'Steuer 2026', begruendung: 'neu' });
+      },
+      () => say('Erledigt.'),
+    );
+    const conv = (await call('POST', '/api/assistant/conversations')).body;
+    const r = await call('POST', `/api/assistant/conversations/${conv.id}/messages`, { text: 'Test' });
+    expect(r.body.proposals).toHaveLength(1);
+    expect((await call('POST', `/api/assistant/proposals/${r.body.proposals[0].id}/reject`)).status).toBe(200);
+    expect((await a.get('/api/cases')).body.some((c: any) => c.title === 'Steuer 2026')).toBe(false);
+    // Vorschläge anderer Personen sind nicht freigebbar
+    expect((await as(b)('POST', `/api/assistant/proposals/${r.body.proposals[0].id}/approve`)).status).toBe(404);
+    // Gespräche anderer Personen sind nicht lesbar
+    expect((await as(b)('GET', `/api/assistant/conversations/${conv.id}`)).status).toBe(404);
+  });
+
+  it('Wiedervorlage-Vorschlag ändert nie die verbindliche Frist', async () => {
+    const a = await user(app, 'Frist');
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'Einspruch', dueAt: days(10), isHardDeadline: true, deadlineKind: 'rechtlich' })).body;
+    const call = as(a);
+    script.push(() => toolUse('vorschlag_wiedervorlage_setzen', { aufgabe_id: t.id, wiedervorlage_am: days(3), begruendung: 'Rechtzeitig vorbereiten' }), () => say('ok'));
+    const conv = (await call('POST', '/api/assistant/conversations')).body;
+    const r = await call('POST', `/api/assistant/conversations/${conv.id}/messages`, { text: 'Erinner mich' });
+    await call('POST', `/api/assistant/proposals/${r.body.proposals[0].id}/approve`);
+    const after = (await a.get(`/api/tasks/${t.id}`)).body;
+    expect(after.dueAt).toBe(t.dueAt);
+    expect(after.isHardDeadline).toBe(true);
+    expect(after.followUpAt).not.toBeNull();
+  });
+
+  it('Tagesgrenze schützt vor Kosten; KI-Fehler werden verständlich gemeldet', async () => {
+    const a = await user(app, 'Limit');
+    const call = as(a);
+    const conv = (await call('POST', '/api/assistant/conversations')).body;
+    // Fehler des Anbieters: Skript leer → Ausnahme
+    const err = await call('POST', `/api/assistant/conversations/${conv.id}/messages`, { text: 'Hallo' });
+    expect(err.status).toBe(502);
+    expect(err.body.message).toMatch(/nicht erreichbar/);
+    // Verlauf bleibt sauber (keine halbe Nachricht)
+    expect((await call('GET', `/api/assistant/conversations/${conv.id}`)).body.messages).toHaveLength(0);
+    await sql`INSERT INTO ai_usage (user_id, day, input_tokens, output_tokens, requests) VALUES (${a.id}, current_date, 50000000, 0, 1)`;
+    expect((await call('POST', `/api/assistant/conversations/${conv.id}/messages`, { text: 'Hallo' })).status).toBe(429);
+  });
+});

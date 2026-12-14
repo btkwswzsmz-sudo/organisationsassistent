@@ -196,3 +196,9 @@ mark { background: var(--warn-bg); color: inherit; }
 @media (min-width: 900px) { .sticky-actions { bottom: 12px; } }
 a.plainlink { color: inherit; text-decoration: none; }
 a.plainlink:hover { text-decoration: underline; }
+
+/* Assistentin */
+.chat { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.bubble { max-width: 85%; padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.bubble.user { align-self: flex-end; background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+.bubble.assistant { align-self: flex-start; }
