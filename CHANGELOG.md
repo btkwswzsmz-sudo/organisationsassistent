@@ -1,0 +1,6 @@
+# Changelog
+
+## 0.1.0 – 14.12.2026
+- Erste Version: Fundament (Datenmodell, Anmeldung, Arbeitsbereiche, Rechte, Historie) und
+  Organisationskern (Vorgänge, Aufgaben, Fristen, Wiedervorlagen, Ansprechpartner, Eingangskorb,
+  Suche, Tagescockpit) als PWA.

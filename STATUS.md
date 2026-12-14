@@ -1,0 +1,35 @@
+# Status (14.12.2026)
+
+## Implementiert und automatisiert getestet (21 API-Tests, alle grün)
+- Registrierung/Anmeldung (Argon2id, sichere Sitzungs-Cookies, Rate-Limit, Schutz vor Fremd-Ursprung)
+- Getrennte Bereiche privat/geschäftlich/gemeinsam; private Bereiche nicht teilbar; Rollen
+  Eigentümer/Admin/Bearbeiter/Leser; letzter Eigentümer geschützt
+- Mandantentrennung: fremde Vorgänge weder lesbar, änderbar, verknüpfbar noch in der Suche
+- Vorgänge mit Status-Lebenszyklus, Notizen/Gesprächsergebnisse, Ansprechpartner, Verknüpfungen
+- Konflikterkennung bei parallelen Änderungen (iPhone/Mac)
+- Unveränderliche Historie mit Herkunft und Gründen
+- Aufgaben: Typen, Status, Zeitfenster, Wiederholung (sommerzeitfest), Warteliste
+- Verbindliche Fristen: Verschieben gesperrt, Änderung nur mit Bestätigung + Grund
+- Regelbasierte Wiedervorlage-Vorschläge aus Rückfrageintervallen (Median) bzw. Standardintervall,
+  Wochenende und nahe Fristen berücksichtigt
+- Tagescockpit mit aktiven Nachfragen, Überfälligem, Fristen, Vorgängen ohne Wiedervorlage
+- Eingangskorb mit Zuordnung (Notiz/Aufgabe), deutsche Volltextsuche
+
+## Implementiert, manuell geprüft
+- Web-App (PWA) für iPhone und Mac: Heute, Themen, Vorgangsdetail, Eingangskorb, Warteliste,
+  Ansprechpartner, Suche, Arbeitsbereiche/Mitglieder, Schnellerfassung, hell/dunkel.
+  Rauchtest in Headless-Chrome (iPhone-13-Ansicht und Desktop).
+
+## Noch nicht vorhanden (bewusst, nicht simuliert)
+- Planung und Assistent sind als „noch nicht verfügbar“ gekennzeichnet
+- Dokumente, Sprache/Audio, Push, Passkeys, KI, Kalender, Backups, Hosting
+- Echte iPhone-Prüfung (Safari/Home-Bildschirm) steht aus
+
+## Extern blockiert / Entscheidungen offen
+- GitHub-Konto noch nicht verbunden (Repo kann erst danach angelegt werden)
+- Hosting-Konto (Vorschlag Hetzner) und KI-Anbieter: Entscheidung durch Auftraggeber
+
+## Bekannte Einschränkungen
+- Mitglieder können nur hinzugefügt werden, wenn sie bereits registriert sind
+- Registrierung ist offen (in Produktion `ALLOW_REGISTRATION=false` setzen)
+- 4 „moderate“ npm-audit-Meldungen betreffen nur das Build-Werkzeug workbox-build (nicht im Betrieb)

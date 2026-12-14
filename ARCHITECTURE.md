@@ -1,0 +1,60 @@
+# Architektur
+
+## Plattformentscheidung: PWA zuerst
+
+| Kriterium | Native iOS + Web | Plattformübergreifend (React Native/Flutter) | **PWA (gewählt)** | Hybrid (PWA + Capacitor-Hülle) |
+|---|---|---|---|---|
+| iPhone + Mac-Browser aus einer Codebasis | nein (2×) | teilweise (Web schwächer) | **ja** | ja |
+| Push | ja | ja | ja, ab iOS 16.4 nur als installierte Home-Bildschirm-App | ja |
+| Echtzeit-Audio (WebRTC/WebSocket) | ja | ja | ja (Safari, Mikrofonfreigabe pro Sitzung) | ja |
+| Face ID / Touch ID | ja | ja | ja, über **Passkeys/WebAuthn** | ja |
+| Anrufähnliche Einladung (CallKit) | ja | ja | **nein** → Push mit Gesprächsstart nach Antippen | ja (mit Hülle) |
+| Offline | voll | voll | Grundgerüst offline, Daten online | wie PWA |
+| Kosten / Wartung | hoch, Apple-Konto nötig | mittel | **niedrig**, kein App-Store | mittel |
+| Anbieterabhängigkeit | Apple | gering | **gering** | gering |
+
+**Begründung:** Eine PWA deckt die Kernanforderungen (gemeinsame Datenbasis, Push, Biometrie via Passkey,
+Echtzeit-Audio im Browser) mit einer Codebasis und ohne App-Store ab. Einzige echte Lücke sind
+anrufähnliche Einladungen (CallKit). Der Master-Prompt erlaubt dafür ausdrücklich Push mit unmittelbarem
+Gesprächsstart. Falls später nötig, kann dieselbe Web-App ohne Neuentwicklung in eine native
+Capacitor-Hülle verpackt werden (dann Apple-Entwicklerkonto, 99 €/Jahr).
+
+**Früh praktisch zu prüfen (Etappe 3/4):** Web-Push auf installierter iPhone-PWA, Mikrofon/AirPods in
+Safari-PWA, Passkey-Anmeldung mit Face ID, Verhalten im Hintergrund.
+
+## Aufbau
+
+```
+server/   Node.js 22 + TypeScript, Fastify (API), PostgreSQL 16 (postgres.js, SQL-Migrationen), zod (Validierung)
+web/      React 19 + Vite + vite-plugin-pwa, TanStack Query, React Router
+```
+
+- **Modular:** Routen je Fachbereich (`server/src/routes/*`), zentrale Querschnittsmodule:
+  `access.ts` (Rechte), `history.ts` (Änderungsverlauf/Herkunft), `crud.ts` (versionierte Updates),
+  `followup.ts` (regelbasierte Wiedervorlage-Vorschläge), `time.ts` (Zeitzonen/Sommerzeit).
+- **Organisation ohne KI:** Tagescockpit, Nachfragen, Wiedervorlage-Vorschläge und Wiederholungen sind
+  regelbasiert und laufen ohne KI-Dienst. Die KI wird später als austauschbarer Adapter ergänzt.
+- **Rechte serverseitig:** Jede Abfrage prüft die Mitgliedschaft im Arbeitsbereich (`requireRole`,
+  `loadScoped`, `memberWorkspaceIds`); Listen und Suche filtern auf berechtigte Bereiche.
+  Nichtmitglieder erhalten 404 (keine Existenzpreisgabe).
+- **Parallele Änderungen:** Optimistische Sperre über `version`-Spalte; Konflikt → HTTP 409 mit aktuellem Stand.
+- **Historie:** Tabelle `change_events` ist per Trigger nur anhängbar und erfasst Herkunft
+  (benutzer/ki/gemeinsam/system), Initiator, Freigebenden, Ausführenden, Zeitpunkte, vorher/nachher, Grund.
+  Die Felder für KI-Vorschläge und Freigaben (Etappe 4) sind bereits vorgesehen.
+- **Verbindliche Fristen:** Können nicht per „Verschieben“ geändert werden; eine Datumsänderung erfordert
+  ausdrückliche Bestätigung und Begründung und wird als `deadline_change` protokolliert.
+- **Zeit:** Speicherung in UTC (`timestamptz`), Kalenderlogik in der Zeitzone des Benutzers
+  (Standard `Europe/Berlin`), getestet über die Sommerzeitumstellung.
+
+## EU-Datenhaltung (Konzept, vor Produktivbetrieb umzusetzen)
+
+| Komponente | Vorschlag | Region | Status |
+|---|---|---|---|
+| App-Server + PostgreSQL | Hetzner Cloud (Server oder Managed) | Deutschland (Nürnberg/Falkenstein) | offen – Freigabe nötig |
+| Dateien, Audio | Hetzner Object Storage | Deutschland | offen |
+| Backups | verschlüsselt (restic/pgBackRest), getrennter Speicher | EU | offen |
+| Web-Push | Apple Push Service (für iOS zwingend) | **USA möglich** – nur Hinweistext ohne Inhalte senden | zu dokumentieren |
+| KI / Transkription / Echtzeit-Audio | Anbieter mit nachgewiesener EU-Verarbeitung | **ungeklärt** | Entscheidung vor Etappe 4 |
+
+Grundsatz: EU-Hosting allein belegt keine EU-Verarbeitung. Vor jeder Integration werden Datenflüsse,
+Regionen und Unterauftragnehmer dokumentiert und dir zur Entscheidung vorgelegt.

@@ -1,0 +1,27 @@
+# Sicherheit
+
+Keine absolute Sicherheitsgarantie. Stand: Etappe 1, noch nicht extern geprüft.
+
+## Umgesetzt
+- Passwörter mit Argon2id; Sitzungstoken zufällig (256 Bit), in der DB nur als SHA-256
+- Cookies `HttpOnly`, `SameSite=Lax`, in Produktion `Secure`
+- Schreibende Anfragen aus fremdem Origin werden abgelehnt (CSRF-Schutz); JSON-only API
+- Rate-Limit für Anmeldung/Registrierung; gleich lange Antwortzeit bei unbekannter E-Mail
+- Serverseitige Rechteprüfung in jeder Route, inkl. Suche, Listen und Bezügen zwischen Datensätzen;
+  Nichtmitglieder erhalten 404
+- Eingabevalidierung mit zod; parametrisierte SQL-Abfragen (keine String-Verkettung)
+- Unveränderliche Historie (Datenbank-Trigger); Löschung nur zusammen mit dem Arbeitsbereich
+- Logging ohne Cookies/Authorization-Header; keine Geheimnisse im Code (`.env`, nicht eingecheckt)
+
+## Bedrohungsmodell (Kurzfassung)
+| Bedrohung | Maßnahme jetzt | Geplant |
+|---|---|---|
+| Externe Angriffe (Web/API) | Validierung, Rechte, CSRF-Schutz, Rate-Limit | Security-Header, WAF/Proxy, Abhängigkeitsprüfung in CI |
+| Passwort-Raten / Kontoübernahme | Argon2id, Rate-Limit | Passkeys, MFA für Admins, sichere Kontowiederherstellung |
+| Kompromittiertes Konto im gemeinsamen Bereich | Rollen, Historie | Benachrichtigungen bei Rechteänderungen, Sitzungsverwaltung |
+| Fehlbedienung | Konfliktprüfung, Fristschutz, Historie | Rückgängig mit Konfliktprüfung |
+| Missbräuchlicher Admin-Zugriff | private Bereiche nicht teilbar | getrennte Dienstkonten, Audit des Betriebs, Verschlüsselung |
+| Prompt-Injection über Dokumente (KI) | – | Dokumente als Daten, KI-Werkzeuge mit Benutzerrechten, Freigabe im Backend |
+
+## Meldung von Schwachstellen
+Bitte direkt an den Projektinhaber, nicht öffentlich.

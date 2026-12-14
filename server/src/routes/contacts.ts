@@ -74,7 +74,7 @@ export async function contactRoutes(app: FastifyInstance) {
           WHERE t.contact_id = ${id} ORDER BY (t.status IN ('erledigt', 'nicht_erforderlich')), t.due_at NULLS LAST LIMIT 200`,
     ]);
     const { _role, ...rest } = k;
-    return { ...omitSearch(rest), role: _role, cases, tasks };
+    return { ...omitSearch(rest), accessRole: _role, cases, tasks };
   });
 
   app.patch('/api/contacts/:id', async (req) => {
