@@ -1,0 +1,287 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import type { Sql } from '../src/db.js';
+import { setup, user } from './helpers.js';
+import { addLocal } from '../src/time.js';
+
+let app: FastifyInstance;
+let sql: Sql;
+
+beforeAll(async () => {
+  ({ app, sql } = await setup());
+});
+afterAll(async () => {
+  await app.close();
+  await sql.end();
+});
+
+const days = (n: number) => new Date(Date.now() + n * 86400_000).toISOString();
+
+describe('Anmeldung', () => {
+  it('Registrierung legt getrennte private und geschäftliche Bereiche an', async () => {
+    const a = await user(app, 'Anna');
+    expect(Object.keys(a.workspaces).sort()).toEqual(['geschaeftlich', 'privat']);
+  });
+
+  it('ohne Sitzung kein Zugriff, falsches Passwort wird abgelehnt', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/cases' })).statusCode).toBe(401);
+    const a = await user(app, 'Bert');
+    const me = await a.get('/api/auth/me');
+    const bad = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: me.body.email, password: 'falsch-falsch' } });
+    expect(bad.statusCode).toBe(401);
+    const good = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: me.body.email, password: 'sehr-geheimes-pw' } });
+    expect(good.statusCode).toBe(200);
+  });
+
+  it('Passwörter werden nur gehasht gespeichert', async () => {
+    await user(app, 'Hash');
+    const rows = await sql`SELECT password_hash FROM users`;
+    for (const r of rows) expect(r.passwordHash).toMatch(/^\$argon2id\$/);
+  });
+
+  it('schreibende Anfragen aus fremdem Ursprung werden abgelehnt', async () => {
+    const a = await user(app, 'Csrf');
+    const r = await app.inject({
+      method: 'POST', url: '/api/cases', headers: { cookie: a.cookie, origin: 'https://evil.example' },
+      payload: { workspaceId: a.workspaces.privat, title: 'x' },
+    });
+    expect(r.statusCode).toBe(403);
+  });
+});
+
+describe('Vorgänge', () => {
+  it('parallele Änderungen (iPhone und Mac) werden als Konflikt erkannt', async () => {
+    const a = await user(app, 'Para');
+    const c = await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Wasserschaden Keller' });
+    expect(c.status).toBe(201);
+    const iphone = await a.patch(`/api/cases/${c.body.id}`, { version: 1, description: 'vom iPhone' });
+    expect(iphone.status).toBe(200);
+    expect(iphone.body.version).toBe(2);
+    const mac = await a.patch(`/api/cases/${c.body.id}`, { version: 1, description: 'vom Mac' });
+    expect(mac.status).toBe(409);
+    expect(mac.body.details.current.description).toBe('vom iPhone');
+  });
+
+  it('Abschluss und Reaktivierung landen in der Historie', async () => {
+    const a = await user(app, 'Hist');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Kfz-Versicherung' })).body;
+    const closed = await a.post(`/api/cases/${c.id}/status`, { status: 'abgeschlossen', version: 1, reason: 'Regulierung erfolgt' });
+    expect(closed.body.closedAt).toBeTruthy();
+    await a.post(`/api/cases/${c.id}/status`, { status: 'aktiv', version: 2 });
+    const h = (await a.get(`/api/cases/${c.id}/history`)).body;
+    expect(h.map((e: any) => e.action)).toEqual(['reactivate', 'close', 'create']);
+    expect(h[1].reason).toBe('Regulierung erfolgt');
+    expect(h[1].origin).toBe('benutzer');
+    expect(h[1].initiatorName).toBe('Hist');
+  });
+
+  it('Historie ist unveränderlich', async () => {
+    await expect(sql`UPDATE change_events SET reason = 'manipuliert'`).rejects.toThrow(/unveränderlich/);
+    await expect(sql`DELETE FROM change_events`).rejects.toThrow();
+  });
+
+  it('Notizen, Ansprechpartner und Verknüpfungen', async () => {
+    const a = await user(app, 'Links');
+    const ws = a.workspaces.geschaeftlich;
+    const c1 = (await a.post('/api/cases', { workspaceId: ws, title: 'Mietvertrag Büro' })).body;
+    const c2 = (await a.post('/api/cases', { workspaceId: ws, title: 'Umzug Büro' })).body;
+    const k = (await a.post('/api/contacts', { workspaceId: ws, name: 'Frau Muster', organisation: 'Hausverwaltung' })).body;
+    expect((await a.post(`/api/cases/${c1.id}/contacts`, { contactId: k.id, role: 'Vermieterin' })).status).toBe(201);
+    expect((await a.post(`/api/cases/${c1.id}/links`, { linkedCaseId: c2.id })).status).toBe(201);
+    expect((await a.post(`/api/cases/${c1.id}/notes`, { body: 'Telefonat: Kündigungsfrist 3 Monate', kind: 'gespraech' })).status).toBe(201);
+    const detail = (await a.get(`/api/cases/${c2.id}`)).body;
+    expect(detail.links[0].id).toBe(c1.id);
+    const d1 = (await a.get(`/api/cases/${c1.id}`)).body;
+    expect(d1.contacts[0].name).toBe('Frau Muster');
+    expect(d1.notes[0].kind).toBe('gespraech');
+    const kd = (await a.get(`/api/contacts/${k.id}`)).body;
+    expect(kd.cases[0].id).toBe(c1.id);
+  });
+});
+
+describe('Mandantentrennung und Rechte', () => {
+  it('fremde Daten sind weder lesbar, änderbar noch auffindbar', async () => {
+    const a = await user(app, 'Alice');
+    const b = await user(app, 'Bob');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Geheimer Erbschaftsfall', description: 'vertraulich' })).body;
+    expect((await b.get(`/api/cases/${c.id}`)).status).toBe(404);
+    expect((await b.patch(`/api/cases/${c.id}`, { version: 1, title: 'gehackt' })).status).toBe(404);
+    expect((await b.get(`/api/cases/${c.id}/history`)).status).toBe(404);
+    expect((await b.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'x' })).status).toBe(404);
+    expect((await b.get(`/api/cases?workspaceId=${a.workspaces.privat}`)).status).toBe(404);
+    const s = (await b.get('/api/search?q=Erbschaftsfall')).body;
+    expect(s).toEqual([]);
+    const sa = (await a.get('/api/search?q=Erbschaftsfall')).body;
+    expect(sa.length).toBe(1);
+    // Bezug auf fremden Vorgang aus eigenem Bereich heraus
+    const t = await b.post('/api/tasks', { workspaceId: b.workspaces.privat, title: 'x', caseId: c.id });
+    expect(t.status).toBe(422);
+  });
+
+  it('private Bereiche bleiben privat; gemeinsame Bereiche erlauben Zuweisung', async () => {
+    const a = await user(app, 'Owner');
+    const b = await user(app, 'Team');
+    const r = await user(app, 'Leser');
+    const bEmail = (await b.get('/api/auth/me')).body.email;
+    const rEmail = (await r.get('/api/auth/me')).body.email;
+    expect((await a.post(`/api/workspaces/${a.workspaces.privat}/members`, { email: bEmail, role: 'editor' })).status).toBe(422);
+
+    const shared = (await a.post('/api/workspaces', { name: 'Familie', kind: 'gemeinsam' })).body;
+    expect((await a.post(`/api/workspaces/${shared.id}/members`, { email: bEmail, role: 'editor' })).status).toBe(201);
+    expect((await a.post(`/api/workspaces/${shared.id}/members`, { email: rEmail, role: 'reader' })).status).toBe(201);
+
+    const task = await a.post('/api/tasks', { workspaceId: shared.id, title: 'Steuerunterlagen sammeln', assigneeUserId: b.id, dueAt: days(0) });
+    expect(task.status).toBe(201);
+    expect(task.body.assigneeUserId).toBe(b.id);
+    // Leser kann nicht schreiben und nicht zugewiesen werden
+    expect((await r.post('/api/tasks', { workspaceId: shared.id, title: 'x' })).status).toBe(403);
+    expect((await a.post('/api/tasks', { workspaceId: shared.id, title: 'x', assigneeUserId: r.id })).status).toBe(422);
+    // B sieht die Aufgabe im Tagescockpit, aber nicht A's private Daten
+    const today = (await b.get('/api/today')).body;
+    expect(today.today.map((t: any) => t.title)).toContain('Steuerunterlagen sammeln');
+    // Editor kann keine Mitglieder hinzufügen; letzter Eigentümer kann nicht entfernt werden
+    expect((await b.post(`/api/workspaces/${shared.id}/members`, { email: rEmail, role: 'editor' })).status).toBe(403);
+    expect((await a.del(`/api/workspaces/${shared.id}/members/${a.id}`)).status).toBe(422);
+  });
+});
+
+describe('Aufgaben, Fristen und Wiedervorlagen', () => {
+  it('verbindliche Fristen werden nie still verschoben', async () => {
+    const a = await user(app, 'Frist');
+    const t = (await a.post('/api/tasks', {
+      workspaceId: a.workspaces.privat, title: 'Widerspruchsfrist Bescheid', dueAt: days(10),
+      isHardDeadline: true, deadlineKind: 'rechtlich',
+    })).body;
+    expect((await a.post(`/api/tasks/${t.id}/postpone`, { until: days(20), version: 1 })).status).toBe(422);
+    expect((await a.patch(`/api/tasks/${t.id}`, { version: 1, dueAt: days(20) })).status).toBe(422);
+    expect((await a.patch(`/api/tasks/${t.id}`, { version: 1, isHardDeadline: false })).status).toBe(422);
+    const ok = await a.patch(`/api/tasks/${t.id}`, { version: 1, dueAt: days(20), confirmDeadlineChange: true, reason: 'Fristverlängerung schriftlich bestätigt' });
+    expect(ok.status).toBe(200);
+    const detail = (await a.get(`/api/tasks/${t.id}`)).body;
+    expect(detail.history[0].action).toBe('deadline_change');
+    expect(detail.history[0].reason).toMatch(/Fristverlängerung/);
+  });
+
+  it('flexible Wiedervorlagen lassen sich verschieben', async () => {
+    const a = await user(app, 'Flex');
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'Angebot nachfassen', type: 'rueckfrage', dueAt: days(1) })).body;
+    const p = await a.post(`/api/tasks/${t.id}/postpone`, { until: days(3), version: 1, reason: 'Ansprechpartner im Urlaub' });
+    expect(p.status).toBe(200);
+    expect(p.body.status).toBe('verschoben');
+    expect(p.body.postponeCount).toBe(1);
+  });
+
+  it('Wiedervorlage-Vorschlag nutzt bisherige Rückfrageintervalle, sonst Standardintervall', async () => {
+    const a = await user(app, 'Intervall');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Handwerker Dach', priority: 'hoch' })).body;
+    const fresh = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, caseId: c.id, title: 'Erste Rückfrage', type: 'rueckfrage', priority: 'hoch' })).body;
+    const s0 = (await a.get(`/api/tasks/${fresh.id}/followup-suggestion`)).body;
+    expect(s0.basis).toBe('standard');
+    expect(s0.days).toBe(3);
+
+    // Historie: drei erledigte Rückfragen im Abstand von 5 Tagen
+    for (let i = 0; i < 3; i++) {
+      const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, caseId: c.id, title: `Rückfrage ${i}`, type: 'rueckfrage' })).body;
+      await sql`UPDATE tasks SET status = 'erledigt', completed_at = now() - ${`${(3 - i) * 5} days`}::interval WHERE id = ${t.id}`;
+    }
+    const done = await a.post(`/api/tasks/${fresh.id}/status`, { status: 'erledigt', version: 1, resultNote: 'Angebot kommt nächste Woche' });
+    expect(done.status).toBe(200);
+    expect(done.body.followUpSuggestion.basis).toBe('historie');
+    expect(done.body.followUpSuggestion.days).toBe(5);
+    expect(done.body.followUpSuggestion.reasons.join(' ')).toMatch(/Median/);
+  });
+
+  it('Vorschlag liegt vor einer verbindlichen Frist im Vorgang', async () => {
+    const a = await user(app, 'VorFrist');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Klage', priority: 'niedrig' })).body;
+    await a.post('/api/tasks', { workspaceId: a.workspaces.privat, caseId: c.id, title: 'Klageerwiderung', dueAt: days(6), isHardDeadline: true, deadlineKind: 'rechtlich' });
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, caseId: c.id, title: 'Anwalt anfragen', type: 'rueckfrage', priority: 'niedrig' })).body;
+    const s = (await a.get(`/api/tasks/${t.id}/followup-suggestion`)).body;
+    expect(new Date(s.dueAt).getTime()).toBeLessThan(Date.now() + 6 * 86400_000);
+    expect(s.reasons.join(' ')).toMatch(/verbindlichen Frist/);
+  });
+
+  it('wiederkehrende Aufgabe erzeugt nächste Instanz zur gleichen Ortszeit über die Sommerzeitumstellung', async () => {
+    const a = await user(app, 'Wieder');
+    // 24.03.2026 09:00 Berlin (UTC+1) -> 31.03.2026 09:00 Berlin (UTC+2)
+    const t = (await a.post('/api/tasks', {
+      workspaceId: a.workspaces.privat, title: 'Wochenplanung', dueAt: '2026-03-24T08:00:00Z',
+      recurrence: { freq: 'weekly', interval: 1 },
+    })).body;
+    const r = await a.post(`/api/tasks/${t.id}/status`, { status: 'erledigt', version: 1 });
+    expect(r.body.next.dueAt).toBe('2026-03-31T07:00:00.000Z');
+    // Doppeltes Erledigen erzeugt keine zweite Instanz
+    const again = await a.post(`/api/tasks/${t.id}/status`, { status: 'erledigt', version: 2 });
+    expect(again.body.next).toBeNull();
+  });
+
+  it('Monatsende wird korrekt behandelt', () => {
+    const d = addLocal(new Date('2026-01-31T08:00:00Z'), 'Europe/Berlin', 'month', 1);
+    expect(d.toISOString()).toBe('2026-02-28T08:00:00.000Z');
+  });
+});
+
+describe('Tagescockpit', () => {
+  it('abgelaufenes Zeitfenster ohne Aktualisierung erzeugt aktive Nachfrage', async () => {
+    const a = await user(app, 'Cockpit');
+    const t = (await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'Unterlagen einreichen', dueAt: days(-2), windowEndAt: days(-1) })).body;
+    // Aktualisierung liegt vor dem Ende des Zeitfensters
+    await sql`UPDATE tasks SET updated_at = now() - interval '3 days' WHERE id = ${t.id}`;
+    await a.post('/api/tasks', { workspaceId: a.workspaces.privat, title: 'Heute anrufen', dueAt: new Date().toISOString() });
+    await a.post('/api/inbox', { workspaceId: a.workspaces.privat, body: 'Idee: Garage ausmisten' });
+    let today = (await a.get('/api/today')).body;
+    expect(today.checkIns.map((x: any) => x.id)).toContain(t.id);
+    expect(today.inboxCount).toBe(1);
+    // Statusmeldung beantwortet die Nachfrage
+    await a.post(`/api/tasks/${t.id}/status`, { status: 'teilweise', version: 1, resultNote: 'Hälfte eingereicht' });
+    today = (await a.get('/api/today')).body;
+    expect(today.checkIns.map((x: any) => x.id)).not.toContain(t.id);
+    expect(today.overdue.map((x: any) => x.id)).toContain(t.id);
+  });
+});
+
+describe('Eingangskorb und Suche', () => {
+  it('Zuordnung erzeugt Notiz und Aufgabe genau einmal', async () => {
+    const a = await user(app, 'Inbox');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Hausratversicherung' })).body;
+    const i = (await a.post('/api/inbox', { workspaceId: a.workspaces.privat, body: 'Schadennummer 4711 notieren, Gutachter meldet sich' })).body;
+    const r = await a.post(`/api/inbox/${i.id}/assign`, { caseId: c.id, task: { title: 'Gutachter abwarten', type: 'rueckfrage' } });
+    expect(r.status).toBe(200);
+    expect((await a.post(`/api/inbox/${i.id}/assign`, { caseId: c.id })).status).toBe(422);
+    const d = (await a.get(`/api/cases/${c.id}`)).body;
+    expect(d.notes[0].body).toMatch(/4711/);
+    expect(d.tasks[0].title).toBe('Gutachter abwarten');
+  });
+
+  it('deutsche Volltextsuche findet Wortformen in Notizen', async () => {
+    const a = await user(app, 'Suche');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Nebenkosten' })).body;
+    await a.post(`/api/cases/${c.id}/notes`, { body: 'Die Abrechnungen der Versicherungen fehlen noch' });
+    const r = (await a.get('/api/search?q=Versicherung')).body;
+    expect(r.some((x: any) => x.kind === 'note' && x.caseId === c.id)).toBe(true);
+  });
+});
+
+describe('Löschung', () => {
+  it('Arbeitsbereich mit Historie kann vollständig gelöscht werden (Löschpflichten)', async () => {
+    const a = await user(app, 'Del');
+    await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Wird gelöscht' });
+    await sql`DELETE FROM workspaces WHERE id = ${a.workspaces.privat}`;
+    const [{ count }] = await sql`SELECT count(*)::int FROM change_events WHERE workspace_id = ${a.workspaces.privat}`;
+    expect(count).toBe(0);
+  });
+});
+
+describe('Schutz vor Passwort-Raten', () => {
+  it('begrenzt Anmeldeversuche pro Minute', async () => {
+    const { buildApp } = await import('../src/app.js');
+    const limited = await buildApp({ sql, authRateLimit: 3 });
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await limited.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'x@example.test', password: 'falsch' } });
+      codes.push(r.statusCode);
+    }
+    await limited.close();
+    expect(codes).toEqual([401, 401, 401, 429]);
+  });
+});
