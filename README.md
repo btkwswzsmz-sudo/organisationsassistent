@@ -27,6 +27,13 @@ Dann im Browser <http://localhost:5173> öffnen und anmelden mit
 Netzwerkadresse aus der Vite-Ausgabe in Safari öffnen. (Push und „Zum Home-Bildschirm“ erfordern
 später HTTPS, d. h. das gehostete System.)
 
+## Als App auf dem Mac (ohne Terminal)
+
+Einmalig `./scripts/install-mac-app.sh` ausführen. Danach läuft die App nach jedem Anmelden automatisch
+im Hintergrund unter <http://localhost:3000>. In Safari diese Adresse öffnen und **Ablage → Zum Dock hinzufügen**
+wählen: Dann startet sie wie jede andere App aus dem Dock. Entfernen: `./scripts/uninstall-mac-app.sh`.
+Nach einem Update (`git pull`) das Installationsskript erneut ausführen.
+
 ## Produktionsähnlicher Start
 
 ```bash
