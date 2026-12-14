@@ -31,8 +31,8 @@
   sichtbar „nicht virengeprüft“), Vorschau (PDF, Bild, Audio, Text), Download, Umbenennen, Kategorie, Löschen
   (hochladende Person oder Admin), Volltextsuche in PDF/Word/Text, Historie
 - ✅ PDF-Export eines Vorgangs mit Aufgaben, Notizen, Ansprechpartnern, Dokumentenliste und Historie
-- ✅ Passkeys (Touch ID / Face ID): einrichten, anmelden, entfernen. E2E mit virtuellem Authenticator geprüft;
-  echte Prüfung mit Touch ID am Mac steht aus
+- ✅ Passkeys (Touch ID / Face ID): einrichten, anmelden, entfernen. E2E mit virtuellem Authenticator geprüft und
+  von Norman am 14.12.2026 mit echter Touch ID am Mac bestätigt
 - ✅ Einstellungen: Standard-Wiedervorlageintervalle je Priorität
 - ✅ Server-Paket für Hetzner vorbereitet (Docker, HTTPS über Caddy, Firewall, verschlüsselte Backups mit
   restic, Wiederherstellungstest), siehe docs/DEPLOYMENT.md. Produktionsmodus lokal geprüft; Docker-Build konnte
