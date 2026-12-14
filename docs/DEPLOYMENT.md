@@ -28,7 +28,9 @@ Nürnberg oder Falkenstein). Buchungen nimmt ausschließlich Norman selbst vor.
 2. Code nach `/opt/organisationsassistent` übertragen (siehe „Updates“).
 3. `deploy/.env.example` nach `deploy/.env` kopieren, Domain eintragen, lange Zufallspasswörter erzeugen (`openssl rand -base64 32`). Das restic-Passwort zusätzlich sicher bei Norman aufbewahren (ohne es sind Backups nicht lesbar).
 4. `sudo deploy/setup-server.sh`.
-5. SSH-Schlüssel des Servers in der Storage Box hinterlegen (für `sftp:`-Backups).
+5. SSH-Schlüssel des Servers (`/root/.ssh/storagebox`) beim Anlegen der Storage Box auswählen. In `/root/.ssh/config`
+   einen Eintrag `Host storagebox` (HostName uXXXXXX.your-storagebox.de, User uXXXXXX, Port 22 für SFTP,
+   IdentityFile /root/.ssh/storagebox) anlegen und `RESTIC_REPOSITORY=sftp:storagebox:backups/orga` setzen.
 6. `cd deploy && docker compose up -d --build`.
 7. Erstes Konto anlegen: einmalig `ALLOW_REGISTRATION=true` setzen, registrieren, wieder auf `false` und `docker compose up -d`.
 8. Passkey (Face ID / Touch ID) auf iPhone und Mac einrichten.

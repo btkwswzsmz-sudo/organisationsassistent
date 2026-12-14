@@ -40,7 +40,10 @@
 - ✅ Server CPX12 bei Hetzner (Nürnberg) läuft seit 14.12.2026 unter https://178-104-22-211.sslip.io (vorläufig,
   ohne eigene Domain): Firewall, nur Schlüssel-Login, automatische Sicherheitsupdates, HTTPS. iPhone und Mac
   nutzen dieselben Daten
-- ⏳ Storage Box für Backups (noch keine Datensicherung!), eigene Domain, Spracherkennung auf dem Server einspielen
+- ✅ Spracherkennung auf dem Server (whisper.cpp, Modell small, 1 Thread)
+- ✅ Tägliche verschlüsselte Backups (restic) auf Hetzner Storage Box, 03:15 UTC; Wiederherstellungstest am
+  14.12.2026 erfolgreich
+- ⏳ Eigene Domain (optional; beim Wechsel müssen Passkeys neu eingerichtet werden)
 - ⏳ Einladungen per E-Mail (braucht E-Mail-Versanddienst), Verschlüsselung der Dateiablage auf dem Server
 
 ## Implementiert, manuell geprüft
