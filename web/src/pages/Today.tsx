@@ -16,6 +16,7 @@ export function TodayPage() {
   const { scopeParam, user } = useApp();
   const q = useQuery({ queryKey: ['today', scopeParam], queryFn: () => api<Today>(`/api/today?${scopeParam}`), refetchInterval: 60_000 });
   const d = q.data;
+  const due = useQuery({ queryKey: ['planning-due'], queryFn: () => api<{ due: boolean; openSessionId: string | null }>('/api/planning/due') });
   const hour = new Date().getHours();
   const greet = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Hallo' : 'Guten Abend';
   const date = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
@@ -26,6 +27,11 @@ export function TodayPage() {
       {q.isError && <div className="alert error">Konnte Tagesübersicht nicht laden.</div>}
       {d && (
         <>
+          {due.data?.due && (
+            <div className="alert warn">
+              Deine 14-Tage-Planung steht an. <Link to={due.data.openSessionId ? `/planung/${due.data.openSessionId}` : '/planung'}>Jetzt planen</Link>
+            </div>
+          )}
           {d.inboxCount > 0 && (
             <div className="alert">
               <Link to="/eingang">{d.inboxCount} {d.inboxCount === 1 ? 'Eintrag' : 'Einträge'} im Eingangskorb</Link> noch zuordnen.

@@ -1,6 +1,6 @@
-# Status (14.12.2026, Version 0.4.0)
+# Status (14.12.2026, Version 0.5.0)
 
-## Implementiert und automatisiert getestet (32 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (40 API-Tests, alle grün)
 - Registrierung/Anmeldung (Argon2id, sichere Sitzungs-Cookies, Rate-Limit, Schutz vor Fremd-Ursprung)
 - Getrennte Bereiche privat/geschäftlich/gemeinsam; private Bereiche nicht teilbar; Rollen
   Eigentümer/Admin/Bearbeiter/Leser; letzter Eigentümer geschützt
@@ -45,6 +45,14 @@
   14.12.2026 erfolgreich
 - ⏳ Eigene Domain (optional; beim Wechsel müssen Passkeys neu eingerichtet werden)
 - ⏳ Einladungen per E-Mail (braucht E-Mail-Versanddienst), Verschlüsselung der Dateiablage auf dem Server
+
+## Etappe 3 (proaktive Organisation)
+- ✅ 14-Tage-Planung mit Vorschlägen, Gegenüberstellung, Freigabe und Planungsprotokoll (E2E im Browser geprüft)
+- ✅ Erinnerungsdienst, Ruhezeiten, Wiederholung, In-App-Erinnerungen
+- ✅ Web-Push mit neutralem Text (Zustellung über Apple/Google laut Freigabe vom 14.12.2026);
+  echte Zustellung auf iPhone/Mac muss nach dem Einspielen auf dem Server geprüft werden
+- ⏳ Feiertage/Urlaub in der Planung, Zeitbedarfe, Delegationsvorschläge, Planung per Text/Audio (mit Etappe 4)
+- ⏳ Kalenderkonflikte (Etappe 6, Kalenderanbindung)
 
 ## Implementiert, manuell geprüft
 - Web-App (PWA) für iPhone und Mac: Heute, Themen, Vorgangsdetail, Eingangskorb, Warteliste,

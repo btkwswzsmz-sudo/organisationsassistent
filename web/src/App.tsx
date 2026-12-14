@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { Link, NavLink, Route, Routes } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type User } from './api';
 import { AppProvider, useApp } from './context';
@@ -15,6 +15,8 @@ import { WaitingPage } from './pages/Waiting';
 import { SearchPage } from './pages/Search';
 import { MorePage } from './pages/More';
 import { NotYetPage } from './pages/NotYet';
+import { PlanningPage, PlanningSessionPage } from './pages/Planning';
+import { NotificationsPage, useNotices } from './pages/Notifications';
 
 export function App() {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<User>('/api/auth/me'), retry: false });
@@ -58,7 +60,7 @@ function Shell() {
       </nav>
       <main className="main">
         <div className="topbar">
-          <span />
+          <Bell />
           <label>
             <span className="sr-only">Arbeitsbereich wählen</span>
             <select className="scope-select" value={scope} onChange={(e) => setScope(e.target.value)}>
@@ -77,7 +79,9 @@ function Shell() {
           <Route path="/kontakte/:id" element={<ContactDetailPage />} />
           <Route path="/suche" element={<SearchPage />} />
           <Route path="/mehr" element={<MorePage />} />
-          <Route path="/planung" element={<NotYetPage title="Planung" stage="Etappe 3" text="Hier entsteht die interaktive 14-Tage-Planung mit Gegenüberstellung von bisherigem und vorgeschlagenem Plan und aktivem Planungsprotokoll." />} />
+          <Route path="/planung" element={<PlanningPage />} />
+          <Route path="/planung/:id" element={<PlanningSessionPage />} />
+          <Route path="/erinnerungen" element={<NotificationsPage />} />
           <Route path="/assistent" element={<NotYetPage title="Assistent" stage="Etappe 4" text="Hier entsteht der KI-Assistent für Text und Sprache. Vorher klären wir gemeinsam, welcher Anbieter Daten nachweislich in der EU verarbeitet." />} />
           <Route path="*" element={<NotYetPage title="Seite nicht gefunden" text="Diese Seite gibt es nicht." />} />
         </Routes>
@@ -100,4 +104,14 @@ export function useLogout() {
     qc.clear();
     window.location.href = '/';
   };
+}
+
+function Bell() {
+  const q = useNotices();
+  const open = q.data?.filter((n) => !n.resolvedAt).length ?? 0;
+  return (
+    <Link to="/erinnerungen" className="btn small" aria-label={`Erinnerungen, ${open} offen`}>
+      Erinnerungen{open > 0 && <span className="badge warn">{open}</span>}
+    </Link>
+  );
 }

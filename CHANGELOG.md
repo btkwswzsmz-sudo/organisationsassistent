@@ -1,6 +1,16 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.5.0 – 14.12.2026 (Etappe 3: proaktive Organisation)
+- 14-Tage-Planung: regelbasierte Vorschläge (volle Tage entlasten, Überfälliges neu planen, Zwischenreminder vor
+  verbindlichen Fristen, fehlende Wiedervorlagen, lange nicht aktualisierte Vorgänge), Gegenüberstellung bisher/vorgeschlagen,
+  Freigabe einzeln mit anpassbarem Termin, Ausführung nur nach Freigabe (Herkunft „gemeinsam“, veraltete Vorschläge
+  schlagen sicher fehl), eigene Punkte, Notizen, dauerhaftes Planungsprotokoll; Planungstag und -uhrzeit einstellbar
+- Erinnerungsdienst im Server (minütlich): fällige Aufgaben und Wiedervorlagen, Fristen 3 und 1 Tag vorher, Planung;
+  keine Doppelten, Wiederholung und Höchstzahl einstellbar, Ruhezeiten, Erledigung erst durch Bearbeitung
+- Web-Push mit neutralem Text auf iPhone (Home-Bildschirm-App) und Mac, Testnachricht, Geräteverwaltung,
+  In-App-Liste „Erinnerungen“ als Alternative
+
+## Server-Betrieb (14.12.2026)
 - Server-Betrieb vorbereitet: Dockerfile, docker-compose mit PostgreSQL und Caddy (HTTPS), Firewall-Grundeinrichtung,
   tägliche verschlüsselte Backups (restic, Storage Box), Wiederherstellungstest, Anleitung docs/DEPLOYMENT.md
 - Server läuft bei Hetzner (Nürnberg) unter vorläufiger Adresse mit HTTPS; Registrierung gesperrt

@@ -13,16 +13,16 @@ Legende: ✅ umgesetzt (Etappe 1) · 🟡 teilweise · ⏳ geplant
 | 04 | Suche | berechtigungsabhängige Volltextsuche | ✅ Vorgänge, Aufgaben, Notizen, Kontakte, Dokumentinhalte |
 | 05 | Aufgaben | 3 Typen, 7 Status, Zeitfenster, Wiederholung, Abhängigkeit, Warteliste | ✅ |
 | 05 | Fristen | verbindliche Fristen nie automatisch verschieben | ✅ |
-| 05 | Nachfragen | nach Zeitfenster aktiv nachfragen, Stand wählen, verschieben, Ergebnis | ✅ im Cockpit (Push ⏳) |
+| 05 | Nachfragen | nach Zeitfenster aktiv nachfragen, Stand wählen, verschieben, Ergebnis | ✅ im Cockpit und per Push |
 | 05 | Wiedervorlage-Vorschläge | aus Historie/Intervallen, begründet, bestätigen/ändern/ablehnen | ✅ regelbasiert |
 | 06 | Schnellerfassung | Text ✅, Eingangskorb ✅, Sprache ✅ (Whisper lokal), Dateien ✅, KI-Erkennung ⏳ | 🟡 |
 | 07 | Tagescockpit | priorisiert, Nachfragen, Überfälliges, Fristen, Wartendes | ✅ |
-| 07 | 14-Tage-Forecast | interaktive Planung mit Protokoll | ⏳ Etappe 3 |
+| 07 | 14-Tage-Forecast | interaktive Planung mit Protokoll | ✅ regelbasiert (Bildschirm); Text/Audio und Kalenderkonflikte folgen mit Etappe 4/6 |
 | 08 | KI-Assistent, Lernen | Quellen, keine Erfindungen, Präferenzprofil | ⏳ Etappe 4/5 |
 | 09 | Echtzeit-Audio | Gespräche, Einladungen, sprachliche Freigabe | ⏳ Etappe 4 |
 | 10 | Aktive Protokolle | verknüpfte, versionierte Einträge | ⏳ Etappe 3 |
 | 11 | Herkunft & Freigaben | Herkunft je Änderung, Freigabe im Backend | 🟡 Herkunft ✅, Freigabe-Workflow ⏳ |
-| 12 | Push | Erinnerungen, keine Inhalte auf Sperrbildschirm | ⏳ Etappe 3 |
+| 12 | Push | Erinnerungen, keine Inhalte auf Sperrbildschirm | ✅ Web-Push (neutraler Text), Ruhezeiten, Wiederholung, In-App-Liste; Termine/Gesprächseinladungen folgen mit Kalender bzw. Etappe 4 |
 | 13 | Kalender, E-Mail | modulare Adapter | ⏳ Etappe 6 |
 | 14 | Design | ruhig, hell/dunkel, große Touch-Flächen, WCAG 2.2 AA, Navigation Heute/Themen/Planung/Assistent/Mehr | ✅ Grundlage |
 | 15 | EU & Datenschutz | alle persistenten Daten in EU | 🟡 Konzept, Hosting offen |

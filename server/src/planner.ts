@@ -130,7 +130,7 @@ export async function buildPlan(
       proposals.push({
         kind: 'hinweis', workspaceId: r.workspaceId, taskId: r.id, caseId: r.caseId, needsReview: true,
         title: `Frist abgelaufen: ${r.title}`,
-        reason: `Die verbindliche Frist war am ${fmtDay(r.dueAt, tz)}. Bitte klären, ob sie erledigt ist oder bewusst geändert werden muss. Sie wird nicht automatisch verschoben.`,
+        reason: `Die verbindliche Frist war am ${fmtDay(r.dueAt, tz)} – bitte klären, ob sie erledigt ist oder bewusst geändert werden muss. Sie wird nicht automatisch verschoben.`,
       });
       continue;
     }
@@ -141,7 +141,7 @@ export async function buildPlan(
     proposals.push({
       kind: 'neu_planen', workspaceId: r.workspaceId, taskId: r.id, caseId: r.caseId,
       title: `${r.title} → ${fmtDay(value, tz)}`,
-      reason: `Überfällig seit ${fmtDay(e._at, tz)}. Vorschlag: auf einen Tag mit wenig Last legen (${load[target]} Punkte geplant).`,
+      reason: `Überfällig seit ${fmtDay(e._at, tz)} – Vorschlag: auf einen Tag mit wenig Last legen (${load[target]} Punkte geplant).`,
       previous: prev(r), proposed: { field, value: value.toISOString() },
     });
     load[target]++;

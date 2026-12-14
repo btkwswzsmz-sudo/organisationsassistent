@@ -27,6 +27,9 @@ export default defineConfig({
         // API-Antworten werden bewusst nicht offline zwischengespeichert (vertrauliche Daten, Konsistenz).
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,svg,png}'],
+        globIgnores: ['push-sw.js'],
+        // Push-Empfang (neutraler Text) – siehe public/push-sw.js
+        importScripts: ['push-sw.js'],
       },
     }),
   ],

@@ -50,10 +50,10 @@ web/      React 19 + Vite + vite-plugin-pwa, TanStack Query, React Router
 
 | Komponente | Vorschlag | Region | Status |
 |---|---|---|---|
-| App-Server + PostgreSQL | Hetzner Cloud (Server oder Managed) | Deutschland (Nürnberg/Falkenstein) | offen – Freigabe nötig |
-| Dateien, Audio | Hetzner Object Storage | Deutschland | offen |
-| Backups | verschlüsselt (restic/pgBackRest), getrennter Speicher | EU | offen |
-| Web-Push | Apple Push Service (für iOS zwingend) | **USA möglich** – nur Hinweistext ohne Inhalte senden | zu dokumentieren |
+| App-Server + PostgreSQL | Hetzner Cloud CPX12 | Deutschland (Nürnberg) | ✅ in Betrieb seit 14.12.2026 |
+| Dateien | Volume auf dem App-Server | Deutschland | ✅ (Verschlüsselung der Ablage geplant) |
+| Backups | restic, verschlüsselt, Hetzner Storage Box BX11 | Deutschland | ✅ täglich, Wiederherstellung getestet |
+| Web-Push | Push-Dienst des Browsers (Apple, Google, Mozilla, Microsoft); Nachricht Ende-zu-Ende verschlüsselt (RFC 8291), enthält nur einen neutralen Satz und einen Link | **Drittland möglich** (Zustellung) | ✅ von Norman am 14.12.2026 so freigegeben |
 | Spracheingabe (Transkription) | **whisper.cpp auf dem eigenen Server** (jetzt Mac, später Server in DE); Audio wird nach Umwandlung gelöscht | lokal / Deutschland | ✅ entschieden 14.12.2026 |
 | KI-Assistent / Echtzeit-Audio | Anbieter mit nachgewiesener EU-Verarbeitung | **ungeklärt** | Entscheidung vor Etappe 4 |
 | Sprachausgabe (weibliche Stimme) | Systemstimmen des Geräts (z. B. deutsche Frauenstimme in macOS/iOS), lokal | Gerät | geplant Etappe 4 |

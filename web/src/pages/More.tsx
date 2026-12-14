@@ -8,6 +8,7 @@ import { Dialog } from '../components/Dialog';
 import { useInvalidate } from '../components/TaskItem';
 import { formatFull, kindLabel, roleLabel } from '../format';
 import { deviceName, passkeysSupported, registerPasskey } from '../passkey';
+import { currentSubscription, disablePush, enablePush, isIos, isStandalone, pushSupported } from '../push';
 
 export function MorePage() {
   const { user, workspaces } = useApp();
@@ -38,6 +39,7 @@ export function MorePage() {
         ))}
       </ul>
       <Passkeys />
+      <Reminders />
       <Settings />
       <h2>Konto</h2>
       <div className="card">
@@ -45,7 +47,7 @@ export function MorePage() {
         <div className="muted">{user.email} · Zeitzone {user.timeZone}</div>
         <button className="btn" style={{ marginTop: 10 }} onClick={logout}>Abmelden</button>
       </div>
-      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.1 · Entwicklungsstand Etappe 1 · nur Testdaten verwenden</p>
+      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.5 · Etappe 3 (proaktive Organisation)</p>
       {creating && <CreateWorkspace onClose={() => setCreating(false)} />}
       {members && <Members ws={members} onClose={() => setMembers(null)} />}
     </>
@@ -203,6 +205,106 @@ function Settings() {
         </div>
         <div className="muted" style={{ fontSize: '0.9rem', marginBottom: 8 }}>Zeitzone: {q.data?.timeZone}</div>
         <button className="btn primary" onClick={save} disabled={!draft}>Speichern</button>
+      </div>
+    </>
+  );
+}
+
+const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+interface ReminderSettings {
+  planningWeekday: number; planningTime: string; dailyCapacity: number; quietStart: string; quietEnd: string;
+  reminderRepeatHours: number; reminderMaxRepeats: number; pushEnabled: boolean;
+}
+
+function Reminders() {
+  const { toast } = useApp();
+  const invalidate = useInvalidate();
+  const q = useQuery({ queryKey: ['settings'], queryFn: () => api<ReminderSettings & { followupDays: Record<string, number>; timeZone: string }>('/api/settings') });
+  const devices = useQuery({ queryKey: ['push-devices'], queryFn: () => api<any[]>('/api/push/devices') });
+  const sub = useQuery({ queryKey: ['push-sub'], queryFn: currentSubscription });
+  const [draft, setDraft] = useState<Partial<ReminderSettings>>({});
+  if (!q.data) return null;
+  const v = { ...q.data, ...draft };
+  const set = (k: keyof ReminderSettings, val: unknown) => setDraft({ ...draft, [k]: val });
+  const save = async () => {
+    try {
+      await api('/api/settings', { method: 'PATCH', body: draft });
+      setDraft({});
+      toast('Gespeichert');
+      invalidate();
+    } catch (e: any) { toast(e.message); }
+  };
+  const turnOn = async () => {
+    try {
+      await enablePush();
+      toast('Benachrichtigungen auf diesem Gerät eingeschaltet');
+      invalidate();
+      sub.refetch(); devices.refetch();
+    } catch (e: any) { toast(e.message); }
+  };
+  const turnOff = async () => {
+    await disablePush();
+    sub.refetch(); devices.refetch();
+  };
+  const test = async () => {
+    try {
+      const r = await api<{ sent: number }>('/api/push/test', { body: {} });
+      toast(r.sent ? 'Testnachricht verschickt' : 'Kein Gerät erreichbar');
+    } catch (e: any) { toast(e.message); }
+  };
+  const removeDevice = async (id: string) => {
+    await api(`/api/push/devices/${id}`, { method: 'DELETE' });
+    devices.refetch();
+  };
+  const iosHint = isIos() && !isStandalone();
+  return (
+    <>
+      <h2>Planung und Erinnerungen</h2>
+      <div className="card">
+        <h3 style={{ marginTop: 0 }}>Benachrichtigungen auf diesem Gerät</h3>
+        <p className="muted" style={{ marginTop: 0 }}>Auf dem Sperrbildschirm steht nur ein neutraler Satz wie „Eine Erinnerung ist fällig.“ Die Einzelheiten siehst du erst in der App.</p>
+        {iosHint ? (
+          <p className="alert">Auf dem iPhone gehen Benachrichtigungen nur, wenn die App auf dem Home-Bildschirm liegt: in Safari „Teilen“ → „Zum Home-Bildschirm“, dann die App von dort öffnen.</p>
+        ) : !pushSupported() ? (
+          <p className="alert">Dieser Browser unterstützt keine Benachrichtigungen. Offene Erinnerungen findest du oben unter „Erinnerungen“.</p>
+        ) : sub.data ? (
+          <div className="wrap"><span className="badge ok">eingeschaltet</span><button className="btn small" onClick={test}>Test senden</button><button className="btn small" onClick={turnOff}>Ausschalten</button></div>
+        ) : (
+          <button className="btn primary" onClick={turnOn}>Benachrichtigungen einschalten</button>
+        )}
+        {(devices.data?.length ?? 0) > 0 && (
+          <ul className="list" style={{ marginTop: 10 }}>
+            {devices.data!.map((d) => (
+              <li key={d.id} className="row" style={{ alignItems: 'center', minHeight: 40 }}>
+                <div className="grow">{d.deviceName || 'Gerät'} <span className="muted">· seit {formatFull(d.createdAt)}</span></div>
+                <button className="btn small danger" onClick={() => removeDevice(d.id)}>Entfernen</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <label className="checkline" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={v.pushEnabled} onChange={(e) => set('pushEnabled', e.target.checked)} /> Push-Nachrichten verschicken (sonst nur in der App)
+        </label>
+
+        <h3>Ruhezeiten und Wiederholung</h3>
+        <div className="grid2">
+          <label className="field">Ruhe ab<input type="time" value={v.quietStart} onChange={(e) => set('quietStart', e.target.value)} /></label>
+          <label className="field">Ruhe bis<input type="time" value={v.quietEnd} onChange={(e) => set('quietEnd', e.target.value)} /></label>
+          <label className="field">Erneut erinnern nach (Stunden)<input type="number" min={1} max={72} value={v.reminderRepeatHours} onChange={(e) => set('reminderRepeatHours', Number(e.target.value) || 1)} /></label>
+          <label className="field">Höchstens so oft wiederholen<input type="number" min={0} max={10} value={v.reminderMaxRepeats} onChange={(e) => set('reminderMaxRepeats', Number(e.target.value) || 0)} /></label>
+        </div>
+
+        <h3>14-Tage-Planung</h3>
+        <div className="grid2">
+          <label className="field">Wochentag
+            <select value={v.planningWeekday} onChange={(e) => set('planningWeekday', Number(e.target.value))}>
+              {WEEKDAYS.map((w, i) => <option key={w} value={i}>{w}</option>)}
+            </select>
+          </label>
+          <label className="field">Uhrzeit<input type="time" value={v.planningTime} onChange={(e) => set('planningTime', e.target.value)} /></label>
+          <label className="field">Ab wie vielen Punkten ist ein Tag voll?<input type="number" min={1} max={50} value={v.dailyCapacity} onChange={(e) => set('dailyCapacity', Number(e.target.value) || 1)} /></label>
+        </div>
+        <button className="btn primary" onClick={save} disabled={!Object.keys(draft).length}>Speichern</button>
       </div>
     </>
   );

@@ -39,15 +39,14 @@ async function sessionDetail(sql: Sql, s: SessionRow) {
 /** Automatische, nüchterne Zusammenfassung für das Protokoll (erfindet nichts). */
 function summarize(items: ItemRow[]) {
   const count = (st: string) => items.filter((i) => i.status === st).length;
-  const parts = [
-    `${items.filter((i) => !OWN_KINDS.includes(i.kind as never)).length} Vorschläge geprüft`,
-    `${count('ausgefuehrt')} umgesetzt`,
-    `${count('abgelehnt')} abgelehnt`,
-    `${count('zurueckgestellt')} zurückgestellt`,
-  ];
-  if (count('fehlgeschlagen')) parts.push(`${count('fehlgeschlagen')} fehlgeschlagen`);
-  const open = items.filter((i) => i.status === 'vorgeschlagen').length;
-  if (open) parts.push(`${open} unentschieden`);
+  const parts = [`${items.filter((i) => !OWN_KINDS.includes(i.kind as never) && i.kind !== 'hinweis').length} Vorschläge geprüft`];
+  const add = (n: number, label: string) => { if (n) parts.push(`${n} ${label}`); };
+  add(count('ausgefuehrt'), 'umgesetzt');
+  add(count('abgelehnt'), 'abgelehnt');
+  add(count('zurueckgestellt'), 'zurückgestellt');
+  add(count('fehlgeschlagen'), 'fehlgeschlagen');
+  add(items.filter((i) => i.status === 'vorgeschlagen').length, 'unentschieden');
+  add(items.filter((i) => i.kind === 'hinweis').length, 'Hinweise');
   return parts.join(', ') + '.';
 }
 

@@ -25,3 +25,10 @@ Keine absolute Sicherheitsgarantie. Stand: Etappe 1, noch nicht extern geprüft.
 
 ## Meldung von Schwachstellen
 Bitte direkt an den Projektinhaber, nicht öffentlich.
+
+## Push-Benachrichtigungen (ab 0.5.0)
+- Inhalt jeder Push-Nachricht ist ein neutraler Satz (z. B. „Eine Erinnerung ist fällig.“) und ein App-Link;
+  Titel und Details sieht man nur in der App. Die Nachricht ist Ende-zu-Ende verschlüsselt (Web-Push, VAPID).
+- Abonnements werden nur für bekannte Push-Dienste angenommen (Apple, Google, Mozilla, Microsoft), damit der Server
+  keine beliebigen Adressen aufruft. Abgelaufene Abos werden automatisch entfernt.
+- VAPID-Schlüssel werden beim ersten Start erzeugt und in der Datenbank gespeichert (`server_keys`, im Backup enthalten).
