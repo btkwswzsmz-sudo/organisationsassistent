@@ -12,8 +12,8 @@ Annahme: 1–5 Benutzer, einige tausend Vorgänge/Aufgaben, wenige GB Dokumente.
 ## Laufend (monatlich)
 | Posten | Schätzung | Annahme |
 |---|---|---|
-| Server Hetzner Cloud CX23 (2 vCPU, 4 GB, 40 GB) | ca. 6 € | Preis lt. Vergleichsseiten Dez. 2026, auf hetzner.com prüfen |
-| Hetzner-Server-Backups (optional) | ca. 1,20 € | +20 % des Serverpreises |
+| Server Hetzner Cloud CPX12 (1 vCPU, 2 GB, 40 GB), Nürnberg | ca. 12 € netto (ca. 14,30 € brutto) | CX-Reihe in DE seit 2026 nicht mehr bestellbar; Preis Nov. 2026
+| Hetzner-Server-Backups (optional, abgewählt) | ca. 2,40 € | +20 % des Serverpreises; eigene restic-Backups genügen |
 | Storage Box BX11 (1 TB) für externe Backups | ca. 3–4 € | |
 | E-Mail-Versand (Einladungen, Passwort-Reset) | 0–10 € | EU-Anbieter |
 | **Summe ohne KI** | **ca. 12–35 €** | |

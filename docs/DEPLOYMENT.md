@@ -16,8 +16,9 @@ Nürnberg oder Falkenstein). Buchungen nimmt ausschließlich Norman selbst vor.
 
 ## Was gebucht wird (Norman, nach Freigabe)
 
-1. Hetzner Cloud Server **CX23** (2 vCPU, 4 GB RAM, 40 GB), Standort Nürnberg oder Falkenstein, Ubuntu 24.04.
-2. Optional Hetzner-Server-Backups (+20 % des Serverpreises).
+1. Hetzner Cloud Server **CPX12** (1 vCPU, 2 GB RAM, 40 GB), Standort Nürnberg oder Falkenstein, Ubuntu 24.04
+   (die CX-Reihe ist in Deutschland seit 2026 nicht mehr bestellbar). Später bei Bedarf auf CPX22 vergrößern.
+2. Hetzner-Server-Backups nicht nötig (eigene verschlüsselte Backups).
 3. Hetzner **Storage Box BX11** (1 TB) für die verschlüsselten externen Backups, Standort Deutschland.
 4. Eine Domain (z. B. bei Hetzner/konsoleH oder einem deutschen Registrar), mit einer Subdomain wie `orga.<domain>.de`, die auf die Server-IP zeigt.
 
