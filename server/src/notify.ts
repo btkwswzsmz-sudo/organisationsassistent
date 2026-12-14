@@ -22,6 +22,7 @@ const NEUTRAL: Record<string, string> = {
   frist: 'Eine Frist rückt näher.',
   planung: 'Deine 14-Tage-Planung steht an.',
   test: 'Testnachricht: Benachrichtigungen funktionieren.',
+  system: 'Die Datensicherung braucht Aufmerksamkeit.',
 };
 export const neutralText = (kind: string) => NEUTRAL[kind] ?? 'Es gibt etwas Neues.';
 
@@ -100,6 +101,21 @@ export async function generateNotifications(sql: Sql, now = new Date()) {
       ON CONFLICT (user_id, dedupe_key) DO NOTHING`;
   }
 
+  // Datensicherung: Warnung, wenn die letzte erfolgreiche Sicherung älter als 36 Stunden ist oder fehlschlug
+  const [b] = await sql<{ value: { ok: boolean; at: string; lastOkAt?: string } }[]>`SELECT value FROM server_keys WHERE name = 'backup_status'`;
+  if (b) {
+    const lastOk = b.value.lastOkAt ? new Date(b.value.lastOkAt) : null;
+    if (!b.value.ok || !lastOk || now.getTime() - lastOk.getTime() > 36 * 3600_000) {
+      const day = now.toISOString().slice(0, 10);
+      await sql`
+        INSERT INTO notifications (user_id, kind, title, url, dedupe_key, next_send_at)
+        SELECT DISTINCT m.user_id, 'system', 'Datensicherung fehlgeschlagen oder überfällig – bitte melden', '/mehr',
+               ${'backup:' + day}, ${now}::timestamptz
+        FROM memberships m WHERE m.role = 'owner'
+        ON CONFLICT (user_id, dedupe_key) DO NOTHING`;
+    }
+  }
+
   // Planung fällig
   const users = await sql<{ id: string; timeZone: string; planningWeekday: number; planningTime: string; last: Date | null }[]>`
     SELECT u.id, u.time_zone, s.planning_weekday, s.planning_time,
@@ -129,6 +145,11 @@ export async function resolveNotifications(sql: Sql, now = new Date()) {
     FROM tasks t
     WHERE n.task_id = t.id AND n.resolved_at IS NULL AND n.kind = 'frist'
       AND (t.status IN ('erledigt', 'nicht_erforderlich') OR NOT t.is_hard_deadline OR t.due_at <= ${now})`;
+  await sql`
+    UPDATE notifications n SET resolved_at = ${now}, next_send_at = NULL
+    WHERE n.kind = 'system' AND n.resolved_at IS NULL
+      AND EXISTS (SELECT 1 FROM server_keys k WHERE k.name = 'backup_status' AND (k.value->>'ok')::boolean
+                  AND (k.value->>'lastOkAt')::timestamptz > n.created_at)`;
   await sql`
     UPDATE notifications n SET resolved_at = ${now}, next_send_at = NULL
     WHERE n.kind = 'planung' AND n.resolved_at IS NULL

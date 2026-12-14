@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   generateAuthenticationOptions, generateRegistrationOptions, verifyAuthenticationResponse, verifyRegistrationResponse,
 } from '@simplewebauthn/server';
-import { createSession } from '../auth.js';
+import { createSession, verifyPassword } from '../auth.js';
 import { config } from '../config.js';
 import { HttpError } from '../errors.js';
 import { setSessionCookie } from './auth.js';
@@ -38,6 +38,15 @@ export async function passkeyRoutes(app: FastifyInstance, opts: { rateLimit: num
     sql`SELECT id, name, created_at, last_used_at FROM passkeys WHERE user_id = ${req.user.id} ORDER BY created_at`);
 
   app.post('/api/passkeys/register/options', async (req) => {
+    // Neuer Passkey nur mit frischer Anmeldung (15 Min.) oder Passwortbestätigung – schützt bei gestohlener Sitzung.
+    const { password } = z.object({ password: z.string().max(200).optional() }).parse(req.body ?? {});
+    const fresh = req.user.sessionCreatedAt && Date.now() - new Date(req.user.sessionCreatedAt).getTime() < 15 * 60_000;
+    if (!fresh) {
+      const [u] = await sql<{ passwordHash: string }[]>`SELECT password_hash FROM users WHERE id = ${req.user.id}`;
+      if (!password || !(await verifyPassword(u.passwordHash, password))) {
+        throw new HttpError(403, 'reauth_required', 'Bitte zur Sicherheit dein Passwort eingeben');
+      }
+    }
     const existing = await sql<{ id: string; transports: string[] }[]>`SELECT id, transports FROM passkeys WHERE user_id = ${req.user.id}`;
     const options = await generateRegistrationOptions({
       rpName: config.rpName,

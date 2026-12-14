@@ -99,7 +99,16 @@ export async function workspaceRoutes(app: FastifyInstance) {
     await assertOwnerRemains(id, userId, null);
     await sql.begin(async (tx) => {
       await tx`DELETE FROM memberships WHERE workspace_id = ${id} AND user_id = ${userId}`;
-      await tx`UPDATE tasks SET assignee_user_id = NULL WHERE workspace_id = ${id} AND assignee_user_id = ${userId}`;
+      const unassigned = await tx<{ id: string; caseId: string | null; title: string }[]>`
+        UPDATE tasks SET assignee_user_id = NULL, version = version + 1, updated_at = now()
+        WHERE workspace_id = ${id} AND assignee_user_id = ${userId} RETURNING id, case_id, title`;
+      for (const t of unassigned) {
+        await recordChange(tx as never, {
+          workspaceId: id, entityType: 'task', entityId: t.id, caseId: t.caseId, action: 'update', origin: 'system',
+          userId: req.user.id, before: { assigneeUserId: userId }, after: { assigneeUserId: null },
+          reason: 'Zuständigkeit entfernt, weil die Person den Arbeitsbereich verlassen hat',
+        });
+      }
       await recordChange(tx as never, {
         workspaceId: id, entityType: 'membership', entityId: userId, action: 'remove_member', userId: req.user.id,
         before: { role: target.role },

@@ -21,7 +21,7 @@ export const DOC_COLUMNS = (sql: FastifyInstance['sql']) => sql`
 
 export async function documentRoutes(app: FastifyInstance) {
   const { sql } = app;
-  await app.register(multipart, { limits: { fileSize: config.maxUploadBytes, files: 20, fields: 10 } });
+  await app.register(multipart, { limits: { fileSize: config.maxUploadBytes, files: 10, fields: 10 } });
 
   app.get('/api/documents', async (req) => {
     const q = z.object({ workspaceId: uuid.optional(), caseId: uuid.optional() }).parse(req.query);
@@ -37,11 +37,16 @@ export async function documentRoutes(app: FastifyInstance) {
   app.post('/api/documents', async (req, reply) => {
     const fields: Record<string, string> = {};
     const files: Array<{ filename: string; data: Buffer }> = [];
+    let total = 0;
+    // Gesamtgrenze pro Upload schützt den kleinen Server vor Speicherüberlauf
+    const maxTotal = Math.max(config.maxUploadBytes, 100 * 1024 * 1024);
     for await (const part of req.parts()) {
       if (part.type === 'file') {
         const data = await part.toBuffer().catch(() => {
           throw new HttpError(413, 'too_large', `Datei zu groß (max. ${config.maxUploadBytes / 1024 / 1024} MB)`);
         });
+        total += data.length;
+        if (total > maxTotal) throw new HttpError(413, 'too_large', `Zu viele Daten auf einmal (max. ${maxTotal / 1024 / 1024} MB pro Upload)`);
         files.push({ filename: part.filename || 'Datei', data });
       } else {
         fields[part.fieldname] = String(part.value);

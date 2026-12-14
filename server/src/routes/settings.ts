@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Sql } from '../db.js';
+import { REGIONS } from '../holidays.js';
 
 const days = z.number().int().min(1).max(365);
 const hhmm = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Uhrzeit im Format HH:MM');
@@ -15,6 +16,8 @@ export interface UserSettings {
   reminderRepeatHours: number;
   reminderMaxRepeats: number;
   pushEnabled: boolean;
+  holidayRegion: string;
+  onboardingDone: boolean;
 }
 
 export async function getSettings(sql: Sql, userId: string): Promise<UserSettings> {
@@ -22,7 +25,7 @@ export async function getSettings(sql: Sql, userId: string): Promise<UserSetting
     INSERT INTO user_settings (user_id) VALUES (${userId})
     ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
     RETURNING followup_days, planning_weekday, planning_time, daily_capacity, quiet_start, quiet_end,
-      reminder_repeat_hours, reminder_max_repeats, push_enabled`;
+      reminder_repeat_hours, reminder_max_repeats, push_enabled, holiday_region, onboarding_done`;
   return s;
 }
 
@@ -46,6 +49,8 @@ export async function settingsRoutes(app: FastifyInstance) {
         reminderRepeatHours: z.number().int().min(1).max(72).optional(),
         reminderMaxRepeats: z.number().int().min(0).max(10).optional(),
         pushEnabled: z.boolean().optional(),
+        holidayRegion: z.enum(Object.keys(REGIONS) as [string, ...string[]]).optional(),
+        onboardingDone: z.boolean().optional(),
         timeZone: z.string().max(64).refine((tz) => {
           try { new Intl.DateTimeFormat('de-DE', { timeZone: tz }); return true; } catch { return false; }
         }, 'Unbekannte Zeitzone').optional(),

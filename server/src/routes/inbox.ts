@@ -46,6 +46,8 @@ export async function inboxRoutes(app: FastifyInstance) {
     const body = z
       .object({
         caseId: uuid.nullable().default(null),
+        /** Statt eines bestehenden Vorgangs einen neuen anlegen */
+        newCaseTitle: z.string().trim().min(1).max(300).optional(),
         asNote: z.boolean().default(true),
         task: z
           .object({
@@ -60,7 +62,7 @@ export async function inboxRoutes(app: FastifyInstance) {
       .parse(req.body);
     const item = await loadScoped<InboxRow>(sql, 'inbox_items', id, req.user.id, 'editor');
     if (item.status !== 'neu') throw new HttpError(422, 'already_processed', 'Eintrag wurde bereits verarbeitet');
-    if (!body.caseId && !body.task) throw new HttpError(422, 'nothing_to_do', 'Bitte Vorgang oder Aufgabe wählen');
+    if (!body.caseId && !body.task && !body.newCaseTitle) throw new HttpError(422, 'nothing_to_do', 'Bitte Vorgang oder Aufgabe wählen');
     if (body.caseId) {
       const [c] = await sql<{ workspaceId: string }[]>`SELECT workspace_id FROM cases WHERE id = ${body.caseId}`;
       if (!c || c.workspaceId !== item.workspaceId) {
@@ -69,6 +71,15 @@ export async function inboxRoutes(app: FastifyInstance) {
     }
     return sql.begin(async (tx) => {
       let taskId: string | null = null;
+      if (body.newCaseTitle) {
+        const [c] = await tx`INSERT INTO cases (workspace_id, title, created_by, responsible_user_id)
+                             VALUES (${item.workspaceId}, ${body.newCaseTitle}, ${req.user.id}, ${req.user.id}) RETURNING id`;
+        body.caseId = c.id;
+        await recordChange(tx as never, {
+          workspaceId: item.workspaceId, entityType: 'case', entityId: c.id, caseId: c.id, action: 'create',
+          userId: req.user.id, after: { title: body.newCaseTitle }, reason: 'Aus Eingangskorb angelegt',
+        });
+      }
       if (body.caseId && body.asNote) {
         const [n] = await tx`INSERT INTO notes (workspace_id, case_id, body, created_by)
                              VALUES (${item.workspaceId}, ${body.caseId}, ${item.body}, ${req.user.id}) RETURNING id`;
@@ -111,6 +122,21 @@ export async function inboxRoutes(app: FastifyInstance) {
       if (!u) throw new HttpError(409, 'already_processed', 'Eintrag wurde bereits verarbeitet');
       await recordChange(tx as never, {
         workspaceId: item.workspaceId, entityType: 'inbox', entityId: id, action: 'discard', userId: req.user.id,
+      });
+      return u;
+    });
+  });
+
+  // Verwerfen rückgängig machen
+  app.post('/api/inbox/:id/restore', async (req) => {
+    const { id } = idParams.parse(req.params);
+    const item = await loadScoped<InboxRow>(sql, 'inbox_items', id, req.user.id, 'editor');
+    return sql.begin(async (tx) => {
+      const [u] = await tx`UPDATE inbox_items SET status = 'neu', processed_at = NULL
+                           WHERE id = ${id} AND status = 'verworfen' RETURNING *`;
+      if (!u) throw new HttpError(409, 'not_discarded', 'Eintrag ist nicht verworfen');
+      await recordChange(tx as never, {
+        workspaceId: item.workspaceId, entityType: 'inbox', entityId: id, action: 'restore', userId: req.user.id,
       });
       return u;
     });

@@ -1,4 +1,5 @@
 import type { Sql } from './db.js';
+import { holidayName } from './holidays.js';
 import { addLocal, localParts, zonedTime } from './time.js';
 
 export interface FollowUpSuggestion {
@@ -64,12 +65,19 @@ export async function suggestFollowUp(
   const p = localParts(base, tz);
   let due = zonedTime(p.y, p.m, p.d, 9, 0, tz);
 
-  // Wochenende vermeiden
-  const wd = localParts(due, tz).weekday;
-  if (wd === 6 || wd === 0) {
-    due = addLocal(due, tz, 'day', wd === 6 ? 2 : 1);
-    reasons.push('Auf Montag gelegt, weil der Termin auf ein Wochenende fiele.');
+  // Wochenende und gesetzliche Feiertage vermeiden
+  const [reg] = await sql<{ holidayRegion: string }[]>`SELECT holiday_region FROM user_settings WHERE user_id = ${userId}`;
+  const region = reg?.holidayRegion ?? 'DE';
+  const skipped: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    const lp = localParts(due, tz);
+    const k = `${lp.y}-${String(lp.m).padStart(2, '0')}-${String(lp.d).padStart(2, '0')}`;
+    const hol = holidayName(k, region);
+    if (lp.weekday !== 0 && lp.weekday !== 6 && !hol) break;
+    skipped.push(hol ?? 'Wochenende');
+    due = addLocal(due, tz, 'day', 1);
   }
+  if (skipped.length) reasons.push(`Auf den nächsten Werktag gelegt (${[...new Set(skipped)].join(', ')}).`);
 
   // Vor einer verbindlichen Frist im selben Vorgang nachfassen
   if (task.caseId) {
@@ -79,10 +87,18 @@ export async function suggestFollowUp(
         AND status NOT IN ('erledigt', 'nicht_erforderlich') AND due_at > ${now}
       ORDER BY due_at LIMIT 1`;
     if (dl && due.getTime() > dl.dueAt.getTime() - 86400_000) {
-      const candidate = addLocal(dl.dueAt, tz, 'day', -2);
-      const tomorrow = addLocal(now, tz, 'day', 1);
-      due = candidate.getTime() > tomorrow.getTime() ? candidate : tomorrow;
-      reasons.push(`Vorgezogen wegen der verbindlichen Frist „${dl.title}“.`);
+      // Wiedervorlage muss VOR der Frist liegen: zwei Tage vorher (9:00, kein Wochenende), sonst auf halber Strecke.
+      const dp = localParts(addLocal(dl.dueAt, tz, 'day', -2), tz);
+      let candidate = zonedTime(dp.y, dp.m, dp.d, 9, 0, tz);
+      const cwd = localParts(candidate, tz).weekday;
+      if (cwd === 6 || cwd === 0) candidate = addLocal(candidate, tz, 'day', cwd === 6 ? -1 : -2);
+      if (candidate.getTime() <= now.getTime() + 3600_000) {
+        const half = now.getTime() + (dl.dueAt.getTime() - now.getTime()) / 2;
+        candidate = new Date(Math.ceil(half / 900_000) * 900_000); // auf Viertelstunde
+        if (candidate >= dl.dueAt) candidate = new Date(half);
+      }
+      due = candidate;
+      reasons.push(`Vor die verbindliche Frist „${dl.title}“ gelegt, damit noch Zeit zum Handeln bleibt.`);
     }
   }
   if (task.postponeCount >= 2) {

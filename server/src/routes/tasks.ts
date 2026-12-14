@@ -17,6 +17,7 @@ export type TaskRow = {
   recurrence: { freq: 'daily' | 'weekly' | 'monthly' | 'yearly'; interval: number } | null;
   postponeCount: number; version: number; assigneeUserId: string | null; description: string;
   dependsOnTaskId: string | null; notify: unknown; resultNote: string; followUpAt: Date | null;
+  seriesStartAt: Date | null; seriesIndex: number; recurrenceNextId: string | null;
 };
 
 /** Letzte dokumentierte Notiz und Anzahl je Aufgabe (für die Anzeige an der Aufgabe). */
@@ -135,12 +136,13 @@ export async function taskRoutes(app: FastifyInstance) {
     const task = await sql.begin(async (tx) => {
       const [t] = await tx`
         INSERT INTO tasks (workspace_id, case_id, contact_id, title, description, type, priority, due_at, window_end_at,
-          is_hard_deadline, deadline_kind, assignee_user_id, recurrence, depends_on_task_id, notify, follow_up_at, created_by)
+          is_hard_deadline, deadline_kind, assignee_user_id, recurrence, depends_on_task_id, notify, follow_up_at, created_by,
+          series_start_at)
         VALUES (${body.workspaceId}, ${body.caseId ?? null}, ${body.contactId ?? null}, ${body.title}, ${body.description},
           ${body.type}, ${body.priority}, ${body.dueAt ?? null}, ${body.windowEndAt ?? null}, ${body.isHardDeadline},
           ${body.isHardDeadline ? (body.deadlineKind ?? 'sonstig') : null}, ${body.assigneeUserId ?? req.user.id},
           ${body.recurrence ? tx.json(body.recurrence) : null}, ${body.dependsOnTaskId ?? null}, ${tx.json(body.notify)},
-          ${body.followUpAt ?? null}, ${req.user.id})
+          ${body.followUpAt ?? null}, ${req.user.id}, ${body.recurrence && body.dueAt ? body.dueAt : null})
         RETURNING *`;
       if (body.caseId) await tx`UPDATE cases SET updated_at = now() WHERE id = ${body.caseId}`;
       await recordChange(tx as never, {
@@ -186,9 +188,14 @@ export async function taskRoutes(app: FastifyInstance) {
     const due = body.dueAt !== undefined ? body.dueAt : t.dueAt;
     validateTimes(due, body.windowEndAt !== undefined ? body.windowEndAt : t.windowEndAt, isHard);
 
+    // Neue Fälligkeit oder Regel: Serie beginnt neu an diesem Termin
+    const newRec = rec === undefined ? t.recurrence : rec;
+    const seriesReset = (dueChanged || rec !== undefined) && newRec && due;
     return sql.begin(async (tx) => {
       const updated = await versionedUpdate<TaskRow>(tx as never, 'tasks', id, version, {
         ...rest,
+        seriesStartAt: seriesReset ? due : newRec ? undefined : null,
+        seriesIndex: seriesReset || !newRec ? 0 : undefined,
         deadlineKind: isHard ? (body.deadlineKind ?? t.deadlineKind ?? 'sonstig') : null,
         recurrence: rec === undefined ? undefined : rec === null ? null : tx.json(rec),
         notify: notify ? tx.json(notify) : undefined,
@@ -197,7 +204,7 @@ export async function taskRoutes(app: FastifyInstance) {
       if (d.changed) {
         await recordChange(tx as never, {
           workspaceId: t.workspaceId, entityType: 'task', entityId: id, caseId: updated.caseId ?? t.caseId,
-          action: t.isHardDeadline && dueChanged ? 'deadline_change' : 'update',
+          action: t.isHardDeadline && (dueChanged || hardRemoved) ? 'deadline_change' : 'update',
           userId: req.user.id, before: d.before, after: d.after, reason,
         });
       }
@@ -213,9 +220,17 @@ export async function taskRoutes(app: FastifyInstance) {
         status: taskStatus.exclude(['verschoben']),
         version: z.number().int(),
         resultNote: z.string().max(20000).optional(),
+        confirmDeadlineChange: z.boolean().default(false),
+        reason: z.string().max(2000).default(''),
       })
       .parse(req.body);
     const t = await loadScoped<TaskRow>(sql, 'tasks', id, req.user.id, 'editor');
+    // Eine verbindliche Frist „fällt weg“ nur bewusst – mit Bestätigung und Begründung.
+    const deadlineDropped = t.isHardDeadline && body.status === 'nicht_erforderlich' && t.status !== 'nicht_erforderlich';
+    if (deadlineDropped && (!body.confirmDeadlineChange || !body.reason.trim())) {
+      throw new HttpError(422, 'hard_deadline',
+        'Verbindliche Frist: „Nicht mehr erforderlich“ nur mit ausdrücklicher Bestätigung und Begründung');
+    }
     const finishing = DONE.includes(body.status);
     const result = await sql.begin(async (tx) => {
       const updated = await versionedUpdate<TaskRow>(tx as never, 'tasks', id, body.version, {
@@ -226,13 +241,14 @@ export async function taskRoutes(app: FastifyInstance) {
       });
       await recordChange(tx as never, {
         workspaceId: t.workspaceId, entityType: 'task', entityId: id, caseId: t.caseId,
-        action: body.status === 'erledigt' ? 'complete' : 'status',
+        action: deadlineDropped ? 'deadline_change' : body.status === 'erledigt' ? 'complete' : 'status',
         userId: req.user.id, before: { status: t.status }, after: { status: body.status, resultNote: body.resultNote },
+        reason: body.reason,
       });
       if (t.caseId) await tx`UPDATE cases SET updated_at = now() WHERE id = ${t.caseId}`;
       let next = null;
       // Wiederkehrende Aufgaben: nächste Instanz erzeugen (systembedingt, durch die Wiederholungsregel autorisiert)
-      if (body.status === 'erledigt' && t.recurrence && t.dueAt && !DONE.includes(t.status)) {
+      if (body.status === 'erledigt' && t.recurrence && t.dueAt && !DONE.includes(t.status) && !t.recurrenceNextId) {
         next = await spawnNext(tx as never, t, req.user.timeZone);
       }
       return { task: updated, next };
@@ -325,15 +341,23 @@ const unit = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' } 
 
 async function spawnNext(sql: Sql, t: TaskRow, tz: string) {
   const r = t.recurrence!;
-  const nextDue = addLocal(t.dueAt!, tz, unit[r.freq], r.interval);
+  // Folgeaufgabe gibt es schon (z. B. nach Wiedereröffnen und erneutem Erledigen) → keine zweite anlegen
+  const [lock] = await sql<{ recurrenceNextId: string | null }[]>`SELECT recurrence_next_id FROM tasks WHERE id = ${t.id} FOR UPDATE`;
+  if (lock?.recurrenceNextId) return null;
+  // Immer vom Serienstart aus rechnen: 31. bleibt Monatsende, 02:30 bleibt 02:30 nach der Zeitumstellung
+  const start = t.seriesStartAt ?? t.dueAt!;
+  const index = (t.seriesStartAt ? t.seriesIndex : 0) + 1;
+  const nextDue = addLocal(start, tz, unit[r.freq], r.interval * index);
   const nextEnd = t.windowEndAt ? new Date(nextDue.getTime() + (t.windowEndAt.getTime() - t.dueAt!.getTime())) : null;
   const [n] = await sql`
     INSERT INTO tasks (workspace_id, case_id, contact_id, title, description, type, priority, due_at, window_end_at,
-      is_hard_deadline, deadline_kind, assignee_user_id, recurrence, depends_on_task_id, notify, created_by)
+      is_hard_deadline, deadline_kind, assignee_user_id, recurrence, depends_on_task_id, notify, created_by,
+      series_start_at, series_index)
     SELECT workspace_id, case_id, contact_id, title, description, type, priority, ${nextDue}, ${nextEnd},
-      is_hard_deadline, deadline_kind, assignee_user_id, recurrence, NULL, notify, created_by
+      is_hard_deadline, deadline_kind, assignee_user_id, recurrence, NULL, notify, created_by, ${start}, ${index}
     FROM tasks WHERE id = ${t.id}
     RETURNING *`;
+  await sql`UPDATE tasks SET recurrence_next_id = ${n.id} WHERE id = ${t.id}`;
   await recordChange(sql, {
     workspaceId: t.workspaceId, entityType: 'task', entityId: n.id, caseId: t.caseId, action: 'create',
     origin: 'system', after: { title: t.title, dueAt: nextDue }, reason: `Wiederholung von Aufgabe ${t.id}`,

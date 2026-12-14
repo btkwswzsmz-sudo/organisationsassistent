@@ -54,12 +54,12 @@ export async function todayRoutes(app: FastifyInstance) {
     const staleCases = await sql`
       SELECT c.id, c.title, c.updated_at, w.name AS workspace_name,
         NOT EXISTS (SELECT 1 FROM tasks t WHERE t.case_id = c.id AND t.status NOT IN ('erledigt', 'nicht_erforderlich')
-                    AND t.due_at IS NOT NULL) AS missing_followup
+                    AND coalesce(t.follow_up_at, t.due_at) IS NOT NULL) AS missing_followup
       FROM cases c JOIN workspaces w ON w.id = c.workspace_id
       WHERE c.workspace_id = ANY(${ws}::uuid[]) AND c.status = 'aktiv'
         AND (c.updated_at < now() - interval '30 days'
              OR NOT EXISTS (SELECT 1 FROM tasks t WHERE t.case_id = c.id AND t.status NOT IN ('erledigt', 'nicht_erforderlich')
-                            AND t.due_at IS NOT NULL))
+                            AND coalesce(t.follow_up_at, t.due_at) IS NOT NULL))
       ORDER BY c.updated_at LIMIT 20`;
     const [{ count: inboxCount }] = await sql<{ count: number }[]>`
       SELECT count(*)::int FROM inbox_items WHERE workspace_id = ANY(${ws}::uuid[]) AND status = 'neu'`;

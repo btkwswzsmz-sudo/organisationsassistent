@@ -1,5 +1,6 @@
 import type { Sql } from './db.js';
 import { suggestFollowUp } from './followup.js';
+import { holidayName } from './holidays.js';
 import { addLocal, localParts, startOfLocalDay, zonedTime } from './time.js';
 
 /**
@@ -28,7 +29,7 @@ export interface PlanEntry {
   version: number;
   marker?: 'neu' | 'verschoben';
 }
-export interface PlanDay { date: string; weekday: number; items: PlanEntry[] }
+export interface PlanDay { date: string; weekday: number; holiday?: string; items: PlanEntry[] }
 export interface Baseline {
   days: PlanDay[];
   overdue: PlanEntry[];
@@ -65,7 +66,7 @@ function atDay(dayStart: Date, tz: string, timeOf: Date | null, fallbackHour = 9
   return zonedTime(p.y, p.m, p.d, hh, mm, tz);
 }
 
-interface Settings { dailyCapacity: number }
+interface Settings { dailyCapacity: number; holidayRegion?: string }
 
 export async function buildPlan(
   sql: Sql, userId: string, ws: string[], tz: string, now: Date, settings: Settings,
@@ -94,7 +95,9 @@ export async function buildPlan(
   const strip = ({ _at, ...e }: PlanEntry & { _at: Date }): PlanEntry => (void _at, e);
 
   const dated = rows.filter((r) => r.followUpAt ?? r.dueAt).map(entry).sort((a, b) => +a._at - +b._at);
-  const days: PlanDay[] = dayStarts.map((d) => ({ date: dayKey(d, tz), weekday: localParts(d, tz).weekday, items: [] }));
+  const days: PlanDay[] = dayStarts.map((d) => ({
+    date: dayKey(d, tz), weekday: localParts(d, tz).weekday, holiday: holidayName(dayKey(d, tz), settings.holidayRegion), items: [],
+  }));
   const idx = new Map(days.map((d, i) => [d.date, i]));
   const overdue: Array<PlanEntry & { _at: Date }> = [];
   for (const e of dated) {
@@ -106,7 +109,7 @@ export async function buildPlan(
 
   // ---------- Vorschläge ----------
   const load = days.map((d) => d.items.length);
-  const isWorkday = (i: number) => days[i].weekday !== 0 && days[i].weekday !== 6;
+  const isWorkday = (i: number) => days[i].weekday !== 0 && days[i].weekday !== 6 && !holidayName(days[i].date, settings.holidayRegion);
   const lateToday = localParts(now, tz).hh >= 16;
   const lightest = (from: number, to: number, maxLoad = Infinity) => {
     let best = -1;
@@ -186,7 +189,7 @@ export async function buildPlan(
     for (let n = 0; n < 3; ) {
       d = addLocal(d, tz, 'day', -1);
       const wd = localParts(d, tz).weekday;
-      if (wd !== 0 && wd !== 6) n++;
+      if (wd !== 0 && wd !== 6 && !holidayName(dayKey(d, tz), settings.holidayRegion)) n++;
     }
     let when = zonedTime(...ymd(d, tz), 9, 0, tz);
     const earliest = lateToday ? atDay(addLocal(rangeStart, tz, 'day', 1), tz, null) : new Date(Math.max(+now, +atDay(rangeStart, tz, null)));

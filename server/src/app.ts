@@ -25,6 +25,7 @@ import { passkeyRoutes } from './routes/passkeys.js';
 import { settingsRoutes } from './routes/settings.js';
 import { planningRoutes } from './routes/planning.js';
 import { pushRoutes } from './routes/push.js';
+import { privacyRoutes } from './routes/privacy.js';
 import type { PushSender } from './notify.js';
 
 declare module 'fastify' {
@@ -51,7 +52,11 @@ const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/regi
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger
-      ? { redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'] }
+      ? {
+          redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
+          // Ohne Abfrageparameter protokollieren: Suchbegriffe sind persönliche Daten.
+          serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.split('?')[0], remoteAddress: r.ip }) },
+        }
       : false,
     bodyLimit: 1_000_000,
     trustProxy: config.isProduction,
@@ -69,6 +74,19 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     if (!origin) return; // Nicht-Browser-Clients senden keinen Origin; Cookie ist zusätzlich SameSite=Lax.
     const allowed = new Set([config.appOrigin, `${req.protocol}://${req.headers.host}`]);
     if (!allowed.has(origin)) throw new HttpError(403, 'bad_origin', 'Anfrage aus unbekanntem Ursprung abgelehnt');
+  });
+
+  // Sicherheitsrichtlinie für die Web-App (Dokumentvorschau setzt eigene, strengere Header)
+  app.addHook('onSend', async (_req, reply, payload) => {
+    if (!reply.getHeader('content-security-policy')) {
+      reply.header('content-security-policy',
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+        "media-src 'self' blob:; connect-src 'self'; frame-src 'self' blob:; worker-src 'self'; object-src 'none'; " +
+        "base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+    }
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'same-origin');
+    return payload;
   });
 
   // Authentifizierung für alle /api-Routen außer den öffentlichen.
@@ -118,6 +136,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(settingsRoutes);
   await app.register(planningRoutes);
   await app.register(pushRoutes, { sender: opts.pushSender });
+  await app.register(privacyRoutes);
   await app.register(passkeyRoutes, { rateLimit: opts.authRateLimit ?? 10 });
 
   // In Produktion liefert der Server die gebaute Web-App aus.
