@@ -25,7 +25,7 @@ Nürnberg oder Falkenstein). Buchungen nimmt ausschließlich Norman selbst vor.
 ## Einrichtung (macht Claude bzw. eine Remote-Control-Sitzung)
 
 1. SSH-Schlüssel des Macs beim Server hinterlegen, Passwort-Login abschalten.
-2. Repository nach `/opt/organisationsassistent` klonen.
+2. Code nach `/opt/organisationsassistent` übertragen (siehe „Updates“).
 3. `deploy/.env.example` nach `deploy/.env` kopieren, Domain eintragen, lange Zufallspasswörter erzeugen (`openssl rand -base64 32`). Das restic-Passwort zusätzlich sicher bei Norman aufbewahren (ohne es sind Backups nicht lesbar).
 4. `sudo deploy/setup-server.sh`.
 5. SSH-Schlüssel des Servers in der Storage Box hinterlegen (für `sftp:`-Backups).
@@ -36,17 +36,24 @@ Nürnberg oder Falkenstein). Buchungen nimmt ausschließlich Norman selbst vor.
 
 ## Updates
 
+Der Server hat keinen GitHub-Zugang; der Code wird vom Mac übertragen:
+
 ```
-cd /opt/organisationsassistent && git pull && cd deploy && docker compose up -d --build
+git archive --format=tar HEAD | ssh -i ~/.ssh/orga_hetzner root@<server-ip> 'tar -x -C /opt/organisationsassistent'
+ssh -i ~/.ssh/orga_hetzner root@<server-ip> 'cd /opt/organisationsassistent/deploy && docker compose up -d --build'
 ```
+
+`deploy/.env` und `deploy/models/` bleiben dabei erhalten.
 
 Datenbank-Migrationen laufen beim Start automatisch. Vor jedem Update wird ein Backup gemacht (`sudo deploy/backup.sh`).
 
 ## Spracheingabe auf dem Server
 
-Whisper läuft zunächst weiter auf dem Mac. Für die Nutzung unterwegs (iPhone) wird
-whisper.cpp mit einem kleineren Modell in das Server-Image aufgenommen, sobald der
-Server läuft (CX23 reicht für kurze Diktate; längere Aufnahmen brauchen einige Sekunden).
+Das Image enthält whisper.cpp (v1.9.6) und ffmpeg. Einmalig `sudo deploy/setup-speech.sh` ausführen:
+lädt das Modell `ggml-small-q5_1.bin` (ca. 190 MB, gute deutsche Erkennung, passt auf CPX12) nach
+`deploy/models/`, trägt `WHISPER_MODEL`, `WHISPER_LANG=de` und `WHISPER_THREADS` in `.env` ein und startet neu.
+Audio wird nur kurz im Container verarbeitet und sofort gelöscht. Schnelleres, ungenaueres Modell:
+`deploy/setup-speech.sh base`.
 
 ## Bekannte Grenzen
 

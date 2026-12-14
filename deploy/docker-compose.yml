@@ -11,6 +11,7 @@ services:
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
     volumes:
       - files:/data/files
+      - ./models:/models:ro
     depends_on:
       db:
         condition: service_healthy

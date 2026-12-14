@@ -5,3 +5,5 @@ dist/
 coverage/
 uploads/
 data/
+deploy/models/*.bin
+deploy/models/*.part

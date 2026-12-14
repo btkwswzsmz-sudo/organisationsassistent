@@ -3,6 +3,8 @@
 ## Unveröffentlicht
 - Server-Betrieb vorbereitet: Dockerfile, docker-compose mit PostgreSQL und Caddy (HTTPS), Firewall-Grundeinrichtung,
   tägliche verschlüsselte Backups (restic, Storage Box), Wiederherstellungstest, Anleitung docs/DEPLOYMENT.md
+- Server läuft bei Hetzner (Nürnberg) unter vorläufiger Adresse mit HTTPS; Registrierung gesperrt
+- Spracherkennung im Server-Image (whisper.cpp, Modell small), `deploy/setup-speech.sh`; WHISPER_THREADS
 
 ## 0.4.0 – 14.12.2026
 - Dokumente (Upload, Vorschau, Suche im Inhalt, Umbenennen, Kategorien, Löschen)

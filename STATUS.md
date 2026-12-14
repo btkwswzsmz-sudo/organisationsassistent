@@ -37,7 +37,10 @@
 - ✅ Server-Paket für Hetzner vorbereitet (Docker, HTTPS über Caddy, Firewall, verschlüsselte Backups mit
   restic, Wiederherstellungstest), siehe docs/DEPLOYMENT.md. Produktionsmodus lokal geprüft; Docker-Build konnte
   in der Entwicklungsumgebung wegen Netzsperren nicht vollständig laufen, Prüfung erfolgt auf dem Server
-- ⏳ Hetzner-Konto, Server, Storage Box und Domain: bucht Norman selbst nach seiner Freigabe
+- ✅ Server CPX12 bei Hetzner (Nürnberg) läuft seit 14.12.2026 unter https://178-104-22-211.sslip.io (vorläufig,
+  ohne eigene Domain): Firewall, nur Schlüssel-Login, automatische Sicherheitsupdates, HTTPS. iPhone und Mac
+  nutzen dieselben Daten
+- ⏳ Storage Box für Backups (noch keine Datensicherung!), eigene Domain, Spracherkennung auf dem Server einspielen
 - ⏳ Einladungen per E-Mail (braucht E-Mail-Versanddienst), Verschlüsselung der Dateiablage auf dem Server
 
 ## Implementiert, manuell geprüft
