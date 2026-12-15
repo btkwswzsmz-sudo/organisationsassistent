@@ -17,7 +17,7 @@ type DocRow = {
 
 export const DOC_COLUMNS = (sql: FastifyInstance['sql']) => sql`
   d.id, d.workspace_id, d.case_id, d.task_id, d.name, d.original_name, d.category, d.mime_type,
-  d.size_bytes::int AS size_bytes, d.scan_status, d.created_at, d.updated_at, d.version, u.display_name AS uploaded_by_name`;
+  d.note_id, d.size_bytes::int AS size_bytes, d.scan_status, d.created_at, d.updated_at, d.version, u.display_name AS uploaded_by_name`;
 
 export async function documentRoutes(app: FastifyInstance) {
   const { sql } = app;
@@ -57,6 +57,7 @@ export async function documentRoutes(app: FastifyInstance) {
         workspaceId: uuid,
         caseId: uuid.optional().or(z.literal('').transform(() => undefined)),
         taskId: uuid.optional().or(z.literal('').transform(() => undefined)),
+        noteId: uuid.optional().or(z.literal('').transform(() => undefined)),
         category: z.string().trim().max(100).default(''),
       })
       .parse(fields);
@@ -66,6 +67,13 @@ export async function documentRoutes(app: FastifyInstance) {
       if (!id) continue;
       const [r] = await sql<{ workspaceId: string }[]>`SELECT workspace_id FROM ${sql(table)} WHERE id = ${id}`;
       if (!r || r.workspaceId !== meta.workspaceId) throw new HttpError(422, 'cross_workspace', 'Bezug muss im selben Arbeitsbereich liegen');
+    }
+    if (meta.noteId) {
+      // Anhang wird fest einem Dokumentationseintrag zugeordnet – Eintrag muss zum selben To-do gehören
+      const [n] = await sql<{ workspaceId: string; caseId: string | null }[]>`SELECT workspace_id, case_id FROM notes WHERE id = ${meta.noteId}`;
+      if (!n || n.workspaceId !== meta.workspaceId) throw new HttpError(422, 'cross_workspace', 'Bezug muss im selben Arbeitsbereich liegen');
+      if (!meta.caseId) meta.caseId = n.caseId ?? undefined;
+      else if (n.caseId !== meta.caseId) throw new HttpError(422, 'note_mismatch', 'Eintrag gehört zu einem anderen To-do');
     }
 
     // Erst alle Dateien prüfen, dann speichern – damit kein Teil-Upload mit unzulässigen Dateien entsteht.
@@ -82,16 +90,16 @@ export async function documentRoutes(app: FastifyInstance) {
       try {
         const doc = await sql.begin(async (tx) => {
           const [d] = await tx`
-            INSERT INTO documents (workspace_id, case_id, task_id, name, original_name, category, mime_type, size_bytes,
+            INSERT INTO documents (workspace_id, case_id, task_id, note_id, name, original_name, category, mime_type, size_bytes,
               sha256, storage_key, scan_status, extracted_text, uploaded_by)
-            VALUES (${meta.workspaceId}, ${meta.caseId ?? null}, ${meta.taskId ?? null}, ${f.filename.slice(0, 255)},
+            VALUES (${meta.workspaceId}, ${meta.caseId ?? null}, ${meta.taskId ?? null}, ${meta.noteId ?? null}, ${f.filename.slice(0, 255)},
               ${f.filename.slice(0, 255)}, ${meta.category}, ${f.mime}, ${f.data.length},
               ${createHash('sha256').update(f.data).digest('hex')}, ${key}, ${f.status}, ${f.text}, ${req.user.id})
-            RETURNING id, name, mime_type, size_bytes::int AS size_bytes, scan_status, case_id`;
+            RETURNING id, name, mime_type, size_bytes::int AS size_bytes, scan_status, case_id, note_id`;
           if (meta.caseId) await tx`UPDATE cases SET updated_at = now() WHERE id = ${meta.caseId}`;
           await recordChange(tx as never, {
             workspaceId: meta.workspaceId, entityType: 'document', entityId: d.id, caseId: meta.caseId, action: 'upload',
-            userId: req.user.id, after: { name: f.filename, mimeType: f.mime, sizeBytes: f.data.length, scanStatus: f.status },
+            userId: req.user.id, after: { name: f.filename, mimeType: f.mime, sizeBytes: f.data.length, scanStatus: f.status, noteId: meta.noteId ?? null },
           });
           return d;
         });

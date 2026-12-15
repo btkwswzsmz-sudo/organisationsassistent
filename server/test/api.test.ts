@@ -1013,3 +1013,95 @@ describe('Assistentin (Etappe 4, mit Attrappe statt echter KI)', () => {
     expect((await call('POST', `/api/assistant/conversations/${conv.id}/messages`, { text: 'Hallo' })).status).toBe(429);
   });
 });
+
+describe('To-do-Liste (Umbau Etappe 1 und 2)', () => {
+  const upload = (cookie: string, fields: Record<string, string>, files: Array<{ name: string; data: Buffer }>) => {
+    const m = multipart(fields, files);
+    return app.inject({ method: 'POST', url: '/api/documents', headers: { cookie, ...m.headers }, payload: m.payload });
+  };
+
+  it('neue To-dos stehen oben, Reihenfolge per Verschieben, Erledigt wandert ins Archiv', async () => {
+    const a = await user(app, 'Liste');
+    const mk = async (title: string) => (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title })).body;
+    const x = await mk('Erstes');
+    const y = await mk('Zweites');
+    const z = await mk('Drittes');
+    const titles = async (s = 'offen') => (await a.get(`/api/todos?status=${s}`)).body.map((t: any) => t.title);
+    expect(await titles()).toEqual(['Drittes', 'Zweites', 'Erstes']);
+
+    expect((await a.post(`/api/todos/${x.id}/move`, { afterId: null })).status).toBe(200);
+    expect(await titles()).toEqual(['Erstes', 'Drittes', 'Zweites']);
+    await a.post(`/api/todos/${z.id}/move`, { afterId: y.id });
+    expect(await titles()).toEqual(['Erstes', 'Zweites', 'Drittes']);
+    // viele Verschiebungen auf dieselbe Lücke: Neu-Nummerierung hält die Reihenfolge
+    for (let i = 0; i < 60; i++) {
+      await a.post(`/api/todos/${i % 2 ? y.id : z.id}/move`, { afterId: x.id });
+    }
+    expect((await titles())[0]).toBe('Erstes');
+    expect(await titles()).toHaveLength(3);
+    const h = (await a.get(`/api/cases/${x.id}/history`)).body.map((e: any) => e.action);
+    expect(h).toContain('reorder');
+
+    const cur = (await a.get(`/api/cases/${y.id}`)).body;
+    await a.post(`/api/cases/${y.id}/status`, { status: 'archiviert', version: cur.version });
+    expect(await titles()).not.toContain('Zweites');
+    expect(await titles('archiv')).toEqual(['Zweites']);
+
+    const b = await user(app, 'Fremd');
+    expect((await b.post(`/api/todos/${x.id}/move`, { afterId: null })).status).toBe(404);
+  });
+
+  it('Wiedervorlage mit Art löst neutrale Push-Erinnerung aus und endet beim Verschieben', async () => {
+    const a = await user(app, 'WV');
+    await a.patch('/api/settings', { quietStart: '00:00', quietEnd: '00:00' });
+    await a.post('/api/push/subscribe', {
+      endpoint: 'https://web.push.apple.com/wv-1', keys: { p256dh: 'B'.repeat(40), auth: 'A'.repeat(16) }, deviceName: 'iPhone',
+    });
+    const c = (await a.post('/api/cases', {
+      workspaceId: a.workspaces.privat, title: 'Steuerberater geheim', followUpAt: new Date(Date.now() - 60_000).toISOString(),
+      followUpKind: 'rueckfrage', followUpNote: 'Belege nachfragen',
+    })).body;
+    expect(c).toMatchObject({ followUpKind: 'rueckfrage', followUpNote: 'Belege nachfragen' });
+    expect((await a.patch(`/api/cases/${c.id}`, { version: c.version, followUpKind: 'unsinn' })).status).toBe(400);
+
+    const now = new Date();
+    await runReminderCycle(sql, fakeSender, now);
+    await runReminderCycle(sql, fakeSender, new Date(now.getTime() + 60_000));
+    const mine = pushLog.filter((p) => p.target.endpoint.endsWith('wv-1') && p.msg.url.startsWith('/todo/'));
+    expect(mine).toHaveLength(1);
+    expect(mine[0].msg.body).toBe('Eine Wiedervorlage ist fällig.');
+    expect(mine[0].msg.url).toBe(`/todo/${c.id}`);
+    expect(JSON.stringify(mine[0].msg)).not.toContain('geheim');
+
+    const upd = await a.patch(`/api/cases/${c.id}`, { version: c.version, followUpAt: days(2), followUpKind: 'email' });
+    expect(upd.status).toBe(200);
+    await runReminderCycle(sql, fakeSender, new Date(now.getTime() + 120_000));
+    const n = (await a.get('/api/notifications')).body.find((x: any) => x.kind === 'wiedervorlage');
+    expect(n.resolvedAt).not.toBeNull();
+    const h = (await a.get(`/api/cases/${c.id}/history`)).body;
+    expect(h.some((e: any) => e.action === 'update' && e.after.followUpKind === 'email')).toBe(true);
+  });
+
+  it('Anhänge werden fest einem Dokumentationseintrag zugeordnet', async () => {
+    const a = await user(app, 'Eintrag');
+    const c = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Versicherung' })).body;
+    const other = (await a.post('/api/cases', { workspaceId: a.workspaces.privat, title: 'Anderes' })).body;
+    const n = (await a.post(`/api/cases/${c.id}/notes`, { body: 'Telefonat mit Versicherung, Unterlagen erhalten' })).body;
+    expect(n.id).toBeTruthy();
+    const pdf = await makePdf('Schreiben der Versicherung');
+    const r = await upload(a.cookie, { workspaceId: a.workspaces.privat, caseId: c.id, noteId: n.id }, [{ name: 'brief.pdf', data: pdf }]);
+    expect(r.statusCode).toBe(201);
+    expect(r.json()[0].noteId).toBe(n.id);
+    const wrong = await upload(a.cookie, { workspaceId: a.workspaces.privat, caseId: other.id, noteId: n.id }, [{ name: 'x.pdf', data: pdf }]);
+    expect(wrong.statusCode).toBe(422);
+    const b = await user(app, 'Fremd2');
+    const foreign = await upload(b.cookie, { workspaceId: b.workspaces.privat, noteId: n.id }, [{ name: 'x.pdf', data: pdf }]);
+    expect(foreign.statusCode).toBe(422);
+
+    const cd = (await a.get(`/api/cases/${c.id}`)).body;
+    expect(cd.documents).toHaveLength(1);
+    expect(cd.documents[0].noteId).toBe(n.id);
+    const list = (await a.get('/api/todos')).body.find((t: any) => t.id === c.id);
+    expect(list).toMatchObject({ entryCount: 1, attachmentCount: 1 });
+  });
+});

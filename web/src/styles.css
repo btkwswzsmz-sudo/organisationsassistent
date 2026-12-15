@@ -202,3 +202,33 @@ a.plainlink:hover { text-decoration: underline; }
 .bubble { max-width: 85%; padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
 .bubble.user { align-self: flex-end; background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 .bubble.assistant { align-self: flex-start; }
+
+/* To-do-Liste */
+.todo-add { gap: 8px; margin-bottom: 14px; align-items: center; }
+.todo-add input { margin-top: 0; }
+.todo-list { display: flex; flex-direction: column; gap: 6px; }
+.todo-row {
+  display: flex; align-items: stretch; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: var(--shadow); user-select: none; -webkit-user-select: none;
+}
+.todo-row.dragging { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); border-color: var(--accent); position: relative; z-index: 2; }
+.todo-row .handle {
+  width: 44px; flex-shrink: 0; border: none; background: none; color: var(--muted); font-size: 1.3rem; cursor: grab;
+  touch-action: none; border-radius: var(--radius) 0 0 var(--radius);
+}
+.todo-row .handle:active { cursor: grabbing; }
+.todo-link { flex: 1; min-width: 0; padding: 12px 14px 12px 2px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 2px; min-height: 52px; justify-content: center; }
+.todo-title { font-weight: 600; overflow-wrap: anywhere; }
+.small-note { font-size: 0.85rem; margin-top: 14px; }
+.title-input { font-size: 1.5rem; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 4px 6px; margin: 0 0 0 -6px; }
+.title-input:hover, .title-input:focus { border-color: var(--border); background: var(--surface); }
+.summary-btn { cursor: pointer; min-height: var(--touch); display: flex; align-items: center; font-weight: 600; color: var(--accent); }
+.timeline { margin-top: 12px; }
+.timeline-item { border-left: 3px solid var(--accent); padding: 4px 0 14px 14px; margin-left: 4px; }
+.entry-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.attach-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.attach-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; min-height: 36px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.88rem; cursor: pointer;
+}
+.quick-secondary { margin-top: 6px; font-size: 0.85rem; }

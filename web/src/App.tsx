@@ -5,7 +5,7 @@ import { api, ApiError, type User } from './api';
 import { Dialog } from './components/Dialog';
 import { AppProvider, useApp } from './context';
 import { QuickCapture } from './components/QuickCapture';
-import { IconAssistant, IconFolder, IconInbox, IconMore, IconPlan, IconPlus, IconSearch, IconToday, IconUsers, IconHourglass } from './icons';
+import { IconAssistant, IconCheck, IconFolder, IconInbox, IconMore, IconPlan, IconPlus, IconSearch, IconToday, IconUsers, IconHourglass } from './icons';
 import { LoginPage } from './pages/Login';
 import { TodayPage } from './pages/Today';
 import { CasesPage } from './pages/Cases';
@@ -20,6 +20,8 @@ import { PlanningPage, PlanningSessionPage } from './pages/Planning';
 import { NotificationsPage, useNotices } from './pages/Notifications';
 import { TaskDetailPage } from './pages/TaskDetail';
 import { AssistantPage, ConversationPage } from './pages/Assistant';
+import { ArchivePage, NewTodoDialog, TodoListPage } from './pages/Todos';
+import { TodoDetailPage } from './pages/TodoDetail';
 
 const USER_KEY = 'orga:user';
 function cachedUser(): User | null {
@@ -77,12 +79,14 @@ export function App() {
 
 type NavItem = [string, string, (p: { size?: number }) => ReactNode];
 const mainNav: NavItem[] = [
-  ['/', 'Heute', IconToday],
-  ['/themen', 'Vorgänge', IconFolder],
-  ['/planung', 'Planung', IconPlan],
+  ['/', 'To-dos', IconCheck],
+  ['/archiv', 'Archiv', IconFolder],
   ['/assistent', 'Assistentin', IconAssistant],
 ];
+// Bisherige Ansichten bleiben erreichbar, stehen aber nicht mehr im Vordergrund
 const extraNav: Array<[string, string, (p: { size?: number }) => ReactNode]> = [
+  ['/heute', 'Tagescockpit', IconToday],
+  ['/planung', 'Planung', IconPlan],
   ['/eingang', 'Eingangskorb', IconInbox],
   ['/warteliste', 'Warteliste', IconHourglass],
   ['/kontakte', 'Ansprechpartner', IconUsers],
@@ -91,12 +95,13 @@ const extraNav: Array<[string, string, (p: { size?: number }) => ReactNode]> = [
 
 function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onRetry: () => void }) {
   const [capture, setCapture] = useState(false);
+  const [newTodo, setNewTodo] = useState(false);
   const { workspaces, scope, setScope } = useApp();
   const online = useOnline();
   const [sessionExpired, setSessionExpired] = useState(false);
   useEffect(() => {
     const h = () => setSessionExpired(true);
-    const c = () => setCapture(true);
+    const c = () => setNewTodo(true);
     window.addEventListener('orga:unauthenticated', h);
     window.addEventListener('orga:capture', c);
     return () => { window.removeEventListener('orga:unauthenticated', h); window.removeEventListener('orga:capture', c); };
@@ -112,7 +117,8 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
         <div className="sep" />
         {extraNav.map(([to, label, Icon]) => <NavLink key={to} to={to}><Icon /> {label}</NavLink>)}
         <NavLink to="/mehr"><IconMore /> Mehr</NavLink>
-        <button className="btn primary quick" onClick={() => setCapture(true)}><IconPlus /> Schnell erfassen</button>
+        <button className="btn primary quick" onClick={() => setNewTodo(true)}><IconPlus /> Neues To-do</button>
+        <button className="btn quick-secondary" onClick={() => setCapture(true)}>Schnell notieren (Eingangskorb)</button>
       </nav>
       <main className="main">
         {(!online || serverUnreachable) && (
@@ -136,9 +142,13 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
           </label>
         </div>
         <Routes>
-          <Route path="/" element={<TodayPage />} />
+          <Route path="/" element={<TodoListPage />} />
+          <Route path="/archiv" element={<ArchivePage />} />
+          <Route path="/todo/:id" element={<TodoDetailPage />} />
+          <Route path="/heute" element={<TodayPage />} />
           <Route path="/themen" element={<CasesPage />} />
-          <Route path="/themen/:id" element={<CaseDetailPage />} />
+          <Route path="/themen/:id" element={<TodoDetailPage />} />
+          <Route path="/themen/:id/details" element={<CaseDetailPage />} />
           <Route path="/aufgaben/:id" element={<TaskDetailPage />} />
           <Route path="/eingang" element={<InboxPage />} />
           <Route path="/warteliste" element={<WaitingPage />} />
@@ -156,13 +166,14 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
       </main>
       {/* iPhone: fünf Plätze, „+“ in der Mitte statt schwebendem Knopf (verdeckt sonst Bedienelemente) */}
       <nav className="bottomnav" aria-label="Hauptnavigation">
-        <NavLink to="/" end><IconToday /> Heute</NavLink>
-        <NavLink to="/themen"><IconFolder /> Vorgänge</NavLink>
-        <button className="nav-plus" aria-label="Schnell erfassen" onClick={() => setCapture(true)}><span><IconPlus size={26} /></span></button>
-        <NavLink to="/planung"><IconPlan /> Planung</NavLink>
+        <NavLink to="/" end><IconCheck /> To-dos</NavLink>
+        <NavLink to="/archiv"><IconFolder /> Archiv</NavLink>
+        <button className="nav-plus" aria-label="Neues To-do" onClick={() => setNewTodo(true)}><span><IconPlus size={26} /></span></button>
+        <NavLink to="/assistent"><IconAssistant /> Assistentin</NavLink>
         <NavLink to="/mehr"><IconMore /> Mehr</NavLink>
       </nav>
       {capture && <QuickCapture onClose={() => setCapture(false)} />}
+      {newTodo && <NewTodoDialog onClose={() => setNewTodo(false)} />}
       {sessionExpired && <ReauthDialog onDone={() => setSessionExpired(false)} />}
     </div>
   );

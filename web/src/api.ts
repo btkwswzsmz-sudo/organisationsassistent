@@ -61,3 +61,12 @@ export interface HistoryEvent {
 }
 
 export interface FollowUpSuggestion { dueAt: string; days: number; basis: 'historie' | 'standard'; reasons: string[] }
+
+export type FollowUpKind = 'rueckfrage' | 'email' | 'abarbeiten' | 'frei';
+export interface Todo {
+  id: string; workspaceId: string; workspaceName: string; title: string;
+  status: 'aktiv' | 'ruhend' | 'abgeschlossen' | 'archiviert'; priority: Priority; sortKey: number | null;
+  followUpAt: string | null; followUpKind: FollowUpKind | null; followUpNote: string;
+  updatedAt: string; closedAt: string | null; version: number; nextDeadlineAt: string | null;
+  entryCount: number; attachmentCount: number;
+}

@@ -19,6 +19,7 @@ export type PushSender = (target: PushTarget, msg: PushMessage) => Promise<{ gon
 
 const NEUTRAL: Record<string, string> = {
   faellig: 'Eine Erinnerung ist fällig.',
+  wiedervorlage: 'Eine Wiedervorlage ist fällig.',
   frist: 'Eine Frist rückt näher.',
   planung: 'Deine 14-Tage-Planung steht an.',
   test: 'Testnachricht: Benachrichtigungen funktionieren.',
@@ -71,7 +72,21 @@ export function quietUntil(now: Date, tz: string, start: string, end: string): D
 }
 
 export async function generateNotifications(sql: Sql, now = new Date()) {
-  // Fällige Aufgaben und eigene Wiedervorlagen (Empfänger: zuständige Person, sonst Ersteller)
+  // Wiedervorlagen der To-dos (Empfänger: verantwortliche Person, sonst Ersteller)
+  await sql`
+    INSERT INTO notifications (user_id, workspace_id, kind, case_id, title, url, dedupe_key, next_send_at)
+    SELECT r.uid, c.workspace_id, 'wiedervorlage', c.id, c.title, '/todo/' || c.id,
+           'case:' || c.id || ':' || to_char(c.follow_up_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI'),
+           ${now}
+    FROM cases c
+    CROSS JOIN LATERAL (SELECT coalesce(c.responsible_user_id, c.created_by) AS uid) r
+    JOIN memberships m ON m.workspace_id = c.workspace_id AND m.user_id = r.uid
+    WHERE c.status IN ('aktiv', 'ruhend')
+      AND c.follow_up_at <= ${now}
+      AND c.follow_up_at > ${now}::timestamptz - interval '7 days'
+    ON CONFLICT (user_id, dedupe_key) DO NOTHING`;
+
+  // Fällige Aufgaben ohne To-do (z. B. aus älteren Daten); Aufgaben in To-dos erinnern über die Wiedervorlage des To-dos
   await sql`
     INSERT INTO notifications (user_id, workspace_id, kind, task_id, title, url, dedupe_key, next_send_at)
     SELECT r.uid, t.workspace_id, 'faellig', t.id, t.title, CASE WHEN t.case_id IS NOT NULL THEN '/themen/' || t.case_id ELSE '/aufgaben/' || t.id END,
@@ -80,7 +95,7 @@ export async function generateNotifications(sql: Sql, now = new Date()) {
     FROM tasks t
     CROSS JOIN LATERAL (SELECT coalesce(t.assignee_user_id, t.created_by) AS uid) r
     JOIN memberships m ON m.workspace_id = t.workspace_id AND m.user_id = r.uid
-    WHERE t.status NOT IN ('erledigt', 'nicht_erforderlich')
+    WHERE t.status NOT IN ('erledigt', 'nicht_erforderlich') AND t.case_id IS NULL
       AND coalesce((t.notify->>'enabled')::boolean, true)
       AND coalesce(t.follow_up_at, t.due_at) <= ${now}
       AND coalesce(t.follow_up_at, t.due_at) > ${now}::timestamptz - interval '7 days'
@@ -134,6 +149,12 @@ export async function generateNotifications(sql: Sql, now = new Date()) {
 
 /** Anlass bearbeitet → Benachrichtigung erledigt (auch bei Änderung von Termin oder Stand). */
 export async function resolveNotifications(sql: Sql, now = new Date()) {
+  await sql`
+    UPDATE notifications n SET resolved_at = ${now}, next_send_at = NULL
+    FROM cases c
+    WHERE n.case_id = c.id AND n.resolved_at IS NULL AND n.kind = 'wiedervorlage'
+      AND (c.status NOT IN ('aktiv', 'ruhend') OR c.follow_up_at IS NULL OR c.follow_up_at > ${now}
+           OR n.dedupe_key <> 'case:' || c.id || ':' || to_char(c.follow_up_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI'))`;
   await sql`
     UPDATE notifications n SET resolved_at = ${now}, next_send_at = NULL
     FROM tasks t

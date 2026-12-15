@@ -7,13 +7,13 @@ import { Dialog } from './Dialog';
 import { useInvalidate } from './TaskItem';
 
 export interface Doc {
-  id: string; workspaceId: string; caseId: string | null; name: string; category: string; mimeType: string;
+  id: string; workspaceId: string; caseId: string | null; noteId?: string | null; name: string; category: string; mimeType: string;
   sizeBytes: number; scanStatus: 'sauber' | 'nicht_geprueft' | 'infiziert'; createdAt: string; version: number;
   uploadedByName: string;
 }
 
-const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
-const kind = (m: string) =>
+export const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+export const kind = (m: string) =>
   m === 'application/pdf' ? 'PDF' : m.startsWith('image/') ? 'Bild' : m.startsWith('audio/') ? 'Audio' :
   m.startsWith('video/') ? 'Video' : m.includes('word') || m === 'application/msword' ? 'Word' :
   m.includes('sheet') ? 'Tabelle' : m.startsWith('text/') ? 'Text' : 'Datei';
@@ -88,7 +88,7 @@ export function DocumentSection({ workspaceId, caseId, docs, canEdit }: { worksp
   );
 }
 
-function PreviewDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
+export function PreviewDialog({ doc, onClose }: { doc: Doc; onClose: () => void }) {
   const url = `/api/documents/${doc.id}/file`;
   let body;
   if (doc.mimeType === 'application/pdf' || doc.mimeType.startsWith('text/')) {

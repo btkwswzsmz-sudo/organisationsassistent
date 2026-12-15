@@ -4,7 +4,7 @@ import { loadScoped, memberWorkspaceIds, requireRole } from '../access.js';
 import { omitSearch, versionedUpdate } from '../crud.js';
 import { HttpError } from '../errors.js';
 import { diff, recordChange } from '../history.js';
-import { idParams, priority, uuid } from './util.js';
+import { idParams, nullableDate, priority, uuid } from './util.js';
 import { lastNoteSql } from './tasks.js';
 import { DOC_COLUMNS } from './documents.js';
 
@@ -21,6 +21,9 @@ const caseFields = {
   tags: z.array(z.string().trim().min(1).max(50)).max(30),
   priority,
   responsibleUserId: uuid.nullable(),
+  followUpAt: nullableDate,
+  followUpKind: z.enum(['rueckfrage', 'email', 'abarbeiten', 'frei']).nullable(),
+  followUpNote: z.string().trim().max(500),
 };
 const createBody = z.object({
   workspaceId: uuid,
@@ -30,6 +33,9 @@ const createBody = z.object({
   tags: caseFields.tags.default([]),
   priority: priority.default('normal'),
   responsibleUserId: uuid.nullable().optional(),
+  followUpAt: nullableDate.optional(),
+  followUpKind: caseFields.followUpKind.optional(),
+  followUpNote: caseFields.followUpNote.default(''),
 });
 const patchBody = z.object({ version: z.number().int() }).extend(
   Object.fromEntries(Object.entries(caseFields).map(([k, v]) => [k, v.optional()])) as {
@@ -81,9 +87,13 @@ export async function caseRoutes(app: FastifyInstance) {
     await assertAssignable(sql, body.workspaceId, body.responsibleUserId);
     const row = await sql.begin(async (tx) => {
       const [c] = await tx`
-        INSERT INTO cases (workspace_id, title, description, category, tags, priority, responsible_user_id, created_by)
+        INSERT INTO cases (workspace_id, title, description, category, tags, priority, responsible_user_id, created_by,
+                           follow_up_at, follow_up_kind, follow_up_note, sort_key)
         VALUES (${body.workspaceId}, ${body.title}, ${body.description}, ${body.category}, ${body.tags},
-                ${body.priority}, ${body.responsibleUserId ?? req.user.id}, ${req.user.id})
+                ${body.priority}, ${body.responsibleUserId ?? req.user.id}, ${req.user.id},
+                ${body.followUpAt ?? null}, ${body.followUpAt ? (body.followUpKind ?? 'abarbeiten') : (body.followUpKind ?? null)},
+                ${body.followUpNote},
+                (SELECT coalesce(min(sort_key), 1024) - 1024 FROM cases))
         RETURNING *`;
       await recordChange(tx as never, {
         workspaceId: body.workspaceId, entityType: 'case', entityId: c.id, caseId: c.id, action: 'create',

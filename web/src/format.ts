@@ -48,3 +48,10 @@ export function addDays(n: number, hour = 9): string {
   d.setHours(hour, 0, 0, 0);
   return d.toISOString();
 }
+
+export const followUpKindLabel = { rueckfrage: 'Rückfrage', email: 'E-Mail', abarbeiten: 'Abarbeiten', frei: 'Eigene Notiz' } as const;
+/** Kurztext der Wiedervorlage, z. B. „Rückfrage · morgen 09:00“ */
+export function followUpText(kind: keyof typeof followUpKindLabel | null, note: string, at: string | null) {
+  const what = kind === 'frei' && note ? note : kind ? followUpKindLabel[kind] : '';
+  return [what, formatDue(at)].filter(Boolean).join(' · ');
+}

@@ -5,9 +5,9 @@ import { formatFull, originLabel } from '../format';
 const actionLabel: Record<string, string> = {
   create: 'angelegt', update: 'geändert', status: 'Status geändert', complete: 'erledigt', postpone: 'verschoben',
   close: 'abgeschlossen', archive: 'archiviert', reactivate: 'reaktiviert', link: 'verknüpft', add_contact: 'Ansprechpartner zugeordnet',
-  remove_contact: 'Ansprechpartner entfernt', deadline_change: 'Frist geändert', assign: 'zugeordnet', discard: 'verworfen',
+  remove_contact: 'Ansprechpartner entfernt', reorder: 'in der Liste verschoben', upload: 'Anhang hinzugefügt', delete: 'gelöscht', deadline_change: 'Frist geändert', assign: 'zugeordnet', discard: 'verworfen',
 };
-const entityLabel: Record<string, string> = { case: 'Vorgang', task: 'Aufgabe', note: 'Notiz', contact: 'Ansprechpartner', inbox: 'Eingang' };
+const entityLabel: Record<string, string> = { case: 'To-do', task: 'Aufgabe', note: 'Eintrag', document: 'Anhang', contact: 'Ansprechpartner', inbox: 'Eingang' };
 
 const show = (v: unknown) => {
   if (v === null || v === undefined || v === '') return '–';

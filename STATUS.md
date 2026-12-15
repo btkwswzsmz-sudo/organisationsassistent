@@ -1,6 +1,19 @@
-# Status (14.12.2026, Version 0.7.0)
+# Status (15.12.2026, Version 0.8.0)
 
-## Implementiert und automatisiert getestet (57 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (60 API-Tests, alle grün)
+
+## Umbau auf To-do-Liste (Wunsch vom 15.12.2026, 5 Etappen)
+- ✅ Etappe 1: Startseite = To-do-Liste (nur Überschriften, per Ziehen sortierbar, Maus/Finger/Pfeiltasten),
+  Wiedervorlage mit Datum/Uhrzeit und Art (Rückfrage, E-Mail, Abarbeiten, eigene Notiz), Push zur Wiedervorlage
+- ✅ Etappe 2: Detailseite mit Dokumentationsverlauf (Datum/Uhrzeit automatisch), Anhänge fest je Eintrag,
+  Sammelansicht „Alle Anhänge“, Erledigt → Archiv (mit Rückgängig), Löschen, Historie
+- Technisch: Ein To-do ist ein Vorgang (`cases`), Migration 007 übernimmt offene Aufgaben ohne Vorgang als eigene
+  To-dos und die nächste Fälligkeit als Wiedervorlage. Fristen bleiben unverändert an den Aufgaben und werden im
+  To-do angezeigt. Bisherige Ansichten (Tagescockpit, Planung, Vorgänge, Warteliste) bleiben über „Mehr“ erreichbar.
+- Version 0.8.0 nur lokal getestet (Browser Mac und iPhone 13, auch Ziehen per Touch), noch nicht auf dem Server.
+- ○ Etappe 3: Überwachung offener To-dos, Farbwelten/Hintergründe
+- ○ Etappe 4: KI-Zusammenfassung (mit/ohne Anhänge), Assistentin-Gespräch für 3/7/10/14 Tage mit Themenwahl
+- ○ Etappe 5: Kalender (ICS-Abo), danach E-Mail
 
 ## Etappe 4 (in Arbeit)
 - ✅ Assistentin (Text + Spracheingabe + Vorlesen), Vorschläge nur mit Freigabe, Tagesgrenze. Getestet mit einer

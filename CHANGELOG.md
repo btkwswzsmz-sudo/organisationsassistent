@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 – 15.12.2026 (Umbau, Etappe 1 und 2: To-do-Liste)
+- Neue Startseite „To-dos“: nur Überschriften untereinander, Reihenfolge per Ziehen am Griff (auch auf dem iPhone)
+  oder mit den Pfeiltasten; neues To-do direkt oben eintippen oder über „+“ (mit Sprache und Wiedervorlage)
+- Wiedervorlage je To-do mit Datum/Uhrzeit, Art (Rückfrage, E-Mail, Abarbeiten, eigene Notiz) und Notiz;
+  Push-Erinnerung zum Zeitpunkt (neutraler Text), endet beim Verschieben oder Erledigen
+- Detailseite: Dokumentation als Verlauf mit Datum und Uhrzeit, Anhänge fest dem Eintrag zugeordnet,
+  „Alle Anhänge“ als Sammelansicht, „Erledigt – ins Archiv“ (rückgängig machbar), Löschen mit Bestätigung
+- Neue Seite „Archiv“; Navigation: To-dos, Archiv, +, Assistentin, Mehr
+- Bestehende Daten: offene Aufgaben ohne Vorgang werden eigene To-dos; nächste Fälligkeit wird Wiedervorlage;
+  verbindliche Fristen bleiben unverändert und erscheinen als Hinweis im To-do
+- Erinnerungen für Aufgaben innerhalb eines To-dos laufen jetzt über die Wiedervorlage des To-dos (keine Doppelten)
+
 ## 0.7.0 – 14.12.2026 (Etappe 4, Teil 1: Assistentin)
 - Seite „Assistentin“: schreiben oder sprechen, Antworten mit weiblicher Stimme des Geräts vorlesen (Stimme wählbar)
 - Sie liest Vorgänge, Aufgaben, Fristen und die Tagesübersicht mit deinen Rechten und schlägt Aufgaben,

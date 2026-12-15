@@ -68,7 +68,7 @@ export function CaseDetailPage() {
 
   return (
     <>
-      <Link to="/themen" className="btn small" style={{ marginBottom: 8 }}><IconBack size={16} /> Vorgänge</Link>
+      <Link to={`/todo/${id}`} className="btn small" style={{ marginBottom: 8 }}><IconBack size={16} /> Zum To-do</Link>
       <div className="row">
         <h1 className="grow">{c.title}</h1>
         {canEdit && <button className="iconbtn" aria-label="Vorgang bearbeiten" onClick={() => setDialog('edit')}><IconEdit size={18} /></button>}

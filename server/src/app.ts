@@ -12,6 +12,7 @@ import { SESSION_COOKIE, userForToken, type SessionUser } from './auth.js';
 import { config } from './config.js';
 import { authRoutes } from './routes/auth.js';
 import { workspaceRoutes } from './routes/workspaces.js';
+import { todoRoutes } from './routes/todos.js';
 import { caseRoutes } from './routes/cases.js';
 import { taskRoutes } from './routes/tasks.js';
 import { contactRoutes } from './routes/contacts.js';
@@ -129,6 +130,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(authRoutes, { allowRegistration: opts.allowRegistration ?? true, rateLimit: opts.authRateLimit ?? 10 });
   await app.register(workspaceRoutes);
   await app.register(caseRoutes);
+  await app.register(todoRoutes);
   await app.register(taskRoutes);
   await app.register(contactRoutes);
   await app.register(inboxRoutes);

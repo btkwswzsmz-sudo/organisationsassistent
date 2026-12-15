@@ -27,7 +27,7 @@ export function MorePage() {
     <>
       <h1>Mehr</h1>
       <ul className="list">
-        {[['/assistent', 'Assistentin'], ['/eingang', 'Eingangskorb'], ['/warteliste', 'Warteliste'], ['/kontakte', 'Ansprechpartner'], ['/suche', 'Suche']].map(([to, l]) => (
+        {[['/suche', 'Suche'], ['/eingang', 'Eingangskorb'], ['/heute', 'Tagescockpit (bisherige Startseite)'], ['/planung', '14-Tage-Planung'], ['/themen', 'Vorgänge (bisherige Ansicht)'], ['/warteliste', 'Warteliste'], ['/kontakte', 'Ansprechpartner']].map(([to, l]) => (
           <li key={to} className="card"><Link to={to}>{l}</Link></li>
         ))}
       </ul>
@@ -62,7 +62,7 @@ export function MorePage() {
           <button className="btn" onClick={logout}>Abmelden</button>
         </div>
       </div>
-      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.7 · Etappe 4 (Assistentin)</p>
+      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.8 · Umbau: To-do-Liste</p>
       {creating && <CreateWorkspace onClose={() => setCreating(false)} />}
       {pwDialog && <ChangePassword onClose={() => setPwDialog(false)} />}
       {members && <Members ws={members} onClose={() => setMembers(null)} />}
