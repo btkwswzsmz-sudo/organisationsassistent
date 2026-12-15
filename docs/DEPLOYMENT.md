@@ -76,7 +76,9 @@ docker compose up -d
 Der Schlüssel steht nur in `deploy/.env`, nicht in der Datenbank. Ohne ihn ist der E-Mail-Abruf aus (die App
 zeigt das unter „Mehr“ an). Wird er geändert, muss das Postfach-Passwort in der App neu eingegeben werden.
 Das Postfach selbst richtet die Person in der App unter „Mehr → E-Mail-Postfach“ ein (IMAP mit TLS, Port 993).
-Die App liest nur, markiert als gelesen und löscht nie etwas im Postfach. Abruf alle `MAIL_CHECK_MINUTES` (Standard 5).
+Die App markiert abgerufene Mails als gelesen. Nur Mails, die die Person im E-Mail-Eingang löscht, werden auch auf dem
+Mailserver endgültig gelöscht (abgerufener Ordner und Papierkorb, Abgleich über UID und Message-ID; bei Fehlern
+automatisch erneut, bis zu 10 Versuche). Abruf alle `MAIL_CHECK_MINUTES` (Standard 5).
 
 ## Bekannte Grenzen
 

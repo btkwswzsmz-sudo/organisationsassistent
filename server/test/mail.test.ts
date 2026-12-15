@@ -188,8 +188,26 @@ describe('E-Mail-Eingang (Umbau Etappe 5)', () => {
 
     await box.mailboxClose();
     const status = await box.status('INBOX', { messages: true, unseen: true });
-    expect(status.messages).toBe(3); // nichts gelöscht
+    expect(status.messages).toBe(3); // Abruf löscht nichts
     expect(status.unseen).toBe(0);   // als gelesen markiert
+
+    // Verwerfen löscht auf dem Mailserver, auch eine Kopie im Papierkorb; andere Mails bleiben
+    const trash = (await box.list()).find((x) => x.name === 'Trash') ? 'Trash' : (await box.mailboxCreate('Trash')).path;
+    await box.append(trash, await sampleMail(`imap-b-${stamp}`, 'Per IMAP zwei'));
+    await box.append(trash, await sampleMail(`fremd-${stamp}`, 'Andere Mail im Papierkorb'));
+    const zwei = (await a.get('/api/mail')).body.find((m: { subject: string }) => m.subject === 'Per IMAP zwei');
+    const d = await a.post(`/api/mail/${zwei.id}/discard`);
+    expect(d.body).toEqual({ ok: true, serverDeleted: true });
+    expect((await box.status('INBOX', { messages: true })).messages).toBe(2);
+    expect((await box.status(trash, { messages: true })).messages).toBe(1);
+    await box.mailboxOpen('INBOX');
+    const left = [];
+    for await (const msg of box.fetch('1:*', { envelope: true })) left.push(msg.envelope!.subject);
+    expect(left.sort()).toEqual(['Per IMAP drei', 'Per IMAP eins']);
+    await box.mailboxClose();
+    await box.mailboxDelete(trash);
+    const [row] = await sql`SELECT server_delete FROM mail_messages WHERE id = ${zwei.id}`;
+    expect(row.serverDelete).toBe('erledigt');
     await box.logout();
 
     const wrong = await app.inject({

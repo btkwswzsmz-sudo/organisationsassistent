@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1 – 15.12.2026
+- „Löschen“ im E-Mail-Eingang entfernt die Mail auch auf dem Mailserver endgültig, einschließlich Papierkorb
+  („Gelöschte Objekte“), Wunsch Norman; Abgleich über UID und Message-ID, damit keine andere Mail getroffen wird;
+  klappt es nicht sofort, versucht es der Hintergrunddienst erneut (Migration 012)
+
 ## 0.12.0 – 15.12.2026 (Umbau, Etappe 5 Teil 2: E-Mail-Eingang)
 - Eigenes Ablage-Postfach (z. B. ablage@eigene-domain.de) unter „Mehr → E-Mail-Postfach“ einrichten; die Verbindung
   wird beim Speichern geprüft, das Passwort verschlüsselt gespeichert (AES-256-GCM, Schlüssel nur in `deploy/.env`)

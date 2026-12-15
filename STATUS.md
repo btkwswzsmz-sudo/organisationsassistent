@@ -1,4 +1,4 @@
-# Status (15.12.2026, Version 0.12.0)
+# Status (15.12.2026, Version 0.12.1)
 
 ## Implementiert und automatisiert getestet (70 API-Tests grün, dazu 1 Test gegen echten IMAP-Server mit `MAIL_TEST_IMAP`)
 
@@ -20,7 +20,8 @@
   (v0.10.0, mit KI-Attrappe getestet; echte KI wartet auf AWS-Freischaltung)
 - ✅ Etappe 5, Teil 1: Kalender-Abo (ICS), neutral oder mit Titeln (v0.11.0)
 - ✅ Etappe 5, Teil 2: E-Mail-Eingang per IMAP aus eigenem Ablage-Postfach (Entscheidung Norman 15.12.: eigene
-  Domain, eigenes Postfach), Zuordnung nur per Hand (v0.12.0, getestet mit lokalem Dovecot). Beim Einspielen
+  Domain, eigenes Postfach), Zuordnung nur per Hand (v0.12.0, getestet mit lokalem Dovecot). Löschen im E-Mail-Eingang löscht auch auf dem
+  Mailserver inkl. Papierkorb (v0.12.1, Wunsch Norman). Beim Einspielen
   `MAIL_SECRET_KEY` erzeugen (docs/DEPLOYMENT.md). Zugangsdaten gibt Norman selbst in der App ein.
 - Server läuft noch mit 0.7.0; 0.8.0–0.12.0 warten auf Normans „ja, einspielen“.
 

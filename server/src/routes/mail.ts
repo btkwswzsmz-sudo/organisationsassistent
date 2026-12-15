@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { loadScoped, requireRole } from '../access.js';
 import { HttpError } from '../errors.js';
 import { recordChange } from '../history.js';
-import { decryptSecret, encryptSecret, fetchMailbox, mailConfigured, testConnection, type MailAccount } from '../mail.js';
+import { decryptSecret, deletePendingOnServer, encryptSecret, fetchMailbox, mailConfigured, testConnection, type MailAccount } from '../mail.js';
 import { localStore } from '../storage.js';
 import { idParams, uuid } from './util.js';
 
@@ -164,10 +164,17 @@ export async function mailRoutes(app: FastifyInstance) {
     await loadMail(id, req.user.id);
     const keys = await sql.begin(async (tx) => {
       const docs = await tx<{ storageKey: string }[]>`DELETE FROM documents WHERE mail_id = ${id} AND case_id IS NULL RETURNING storage_key`;
-      await tx`UPDATE mail_messages SET status = 'verworfen', body = '', skipped = '', decided_at = now() WHERE id = ${id}`;
+      await tx`UPDATE mail_messages SET status = 'verworfen', body = '', skipped = '', decided_at = now(),
+        server_delete = 'offen' WHERE id = ${id}`;
       return docs.map((d) => d.storageKey);
     });
     for (const k of keys) await localStore.remove(k).catch(() => {});
-    return { ok: true };
+    // Sofort auch auf dem Mailserver löschen; klappt das nicht, versucht es der Hintergrunddienst erneut.
+    let serverDeleted = false;
+    const [acc] = await sql<MailAccount[]>`SELECT * FROM mail_accounts WHERE user_id = ${req.user.id}`;
+    if (acc && mailConfigured()) {
+      try { serverDeleted = (await deletePendingOnServer(sql, acc)) > 0; } catch { /* später erneut */ }
+    }
+    return { ok: true, serverDeleted };
   });
 }

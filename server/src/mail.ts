@@ -76,7 +76,9 @@ const fmtAddr = (a: ParsedMail['from']) =>
   (a?.value ?? []).map((v) => (v.name ? `${v.name} <${v.address ?? ''}>` : v.address ?? '')).join(', ');
 
 /** Eine Rohmail übernehmen: Text, Anhänge (geprüft) und die Originalmail (.eml) speichern. */
-export async function importRaw(sql: Sql, account: { userId: string; workspaceId: string }, raw: Buffer, fallbackId: string) {
+export interface ImapRef { folder: string; uidvalidity: string; uid: number }
+
+export async function importRaw(sql: Sql, account: { userId: string; workspaceId: string }, raw: Buffer, fallbackId: string, ref?: ImapRef) {
   const m: ParsedMail = await simpleParser(raw);
   const messageId = (m.messageId ?? '').trim() || `<${fallbackId}@ohne-id>`;
   const [exists] = await sql`SELECT 1 FROM mail_messages WHERE user_id = ${account.userId} AND message_id = ${messageId}`;
@@ -102,10 +104,12 @@ export async function importRaw(sql: Sql, account: { userId: string; workspaceId
   try {
     return await sql.begin(async (tx) => {
       const [row] = await tx<{ id: string }[]>`
-        INSERT INTO mail_messages (user_id, workspace_id, message_id, from_addr, to_addr, subject, sent_at, body, skipped)
+        INSERT INTO mail_messages (user_id, workspace_id, message_id, from_addr, to_addr, subject, sent_at, body, skipped,
+          imap_folder, imap_uidvalidity, imap_uid)
         VALUES (${account.userId}, ${account.workspaceId}, ${messageId}, ${fmtAddr(m.from).slice(0, 500)},
           ${(Array.isArray(m.to) ? m.to.map((t) => t.text).join(', ') : m.to?.text ?? '').slice(0, 1000)},
-          ${subject}, ${m.date ?? null}, ${body}, ${skipped.join('\n')})
+          ${subject}, ${m.date ?? null}, ${body}, ${skipped.join('\n')},
+          ${ref?.folder ?? null}, ${ref?.uidvalidity ?? null}, ${ref?.uid ?? null})
         ON CONFLICT (user_id, message_id) DO NOTHING RETURNING id`;
       if (!row) return null;
       for (const f of [...files, ...(original.status === 'infiziert' ? [] : [original])]) {
@@ -146,7 +150,7 @@ export async function fetchMailbox(sql: Sql, a: MailAccount) {
       for (const uid of uids) {
         const msg = await client.fetchOne(String(uid), { source: true, size: true }, { uid: true });
         if (msg && msg.source && (msg.size ?? msg.source.length) <= MAX_MAIL_BYTES) {
-          const id = await importRaw(sql, a, msg.source, `${validity}-${uid}`);
+          const id = await importRaw(sql, a, msg.source, `${validity}-${uid}`, { folder: a.folder, uidvalidity: validity, uid });
           if (id) imported++;
           await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }).catch(() => {});
         }
@@ -173,6 +177,7 @@ export async function fetchAllMailboxes(sql: Sql, log?: { warn: (o: unknown, m: 
   if (!mailConfigured()) return;
   const accounts = await sql<MailAccount[]>`SELECT * FROM mail_accounts WHERE enabled`;
   for (const a of accounts) {
+    try { await deletePendingOnServer(sql, a); } catch (e) { log?.warn({ user: a.userId, err: (e as Error).message }, 'Löschen auf dem Mailserver fehlgeschlagen'); }
     try { await fetchMailbox(sql, a); } catch (e) { log?.warn({ user: a.userId, err: (e as Error).message }, 'E-Mail-Abruf fehlgeschlagen'); }
   }
 }
@@ -189,4 +194,68 @@ export function startMailService(sql: Sql, log: { warn: (o: unknown, m: string) 
   t.unref();
   setTimeout(tick, 30_000).unref();
   return () => clearInterval(t);
+}
+
+const TRASH_NAMES = /^(trash|papierkorb|gel(ö|oe)schte (objekte|elemente|nachrichten)|deleted( items| messages)?|bin)$/i;
+
+/**
+ * Verworfene E-Mails auch auf dem Mailserver endgültig löschen (Wunsch Norman): im abgerufenen Ordner
+ * und – falls der Anbieter sie dorthin verschiebt – im Papierkorb („Gelöschte Objekte“). Gesucht wird über die
+ * UID und zur Sicherheit über die Message-ID, damit nie eine andere Mail getroffen wird.
+ */
+export async function deletePendingOnServer(sql: Sql, a: MailAccount) {
+  type Pending = { id: string; messageId: string; imapFolder: string | null; imapUidvalidity: string | null; imapUid: string | null };
+  const pending = await sql<Pending[]>`
+    SELECT id, message_id, imap_folder, imap_uidvalidity, imap_uid FROM mail_messages
+    WHERE user_id = ${a.userId} AND server_delete = 'offen' ORDER BY decided_at LIMIT 100`;
+  if (!pending.length) return 0;
+  const client = imapClient({ ...a, password: decryptSecret(a.passwordEnc) });
+  let done = 0;
+  try {
+    await client.connect();
+    const boxes = await client.list();
+    const trash = boxes.filter((b) => b.specialUse === '\\Trash' || TRASH_NAMES.test(b.name)).map((b) => b.path);
+    const byFolder = new Map<string, Pending[]>();
+    for (const p of pending) {
+      const f = p.imapFolder ?? a.folder;
+      byFolder.set(f, [...(byFolder.get(f) ?? []), p]);
+    }
+    const realId = (mid: string) => !mid.endsWith('@ohne-id>');
+    const deleteIn = async (folder: string, p: Pending, useUid: boolean) => {
+      const lock = await client.getMailboxLock(folder);
+      try {
+        const box = client.mailbox as { uidValidity: bigint };
+        const uids = new Set<number>();
+        if (useUid && p.imapUid && p.imapUidvalidity === String(box.uidValidity)) {
+          // UID nur verwenden, wenn die Message-ID dazu passt
+          const m = await client.fetchOne(String(p.imapUid), { envelope: true }, { uid: true });
+          if (m && m.envelope && (m.envelope.messageId ?? '').trim() === p.messageId) uids.add(Number(p.imapUid));
+        }
+        if (realId(p.messageId)) {
+          for (const u of (await client.search({ header: { 'message-id': p.messageId } }, { uid: true })) || []) uids.add(u);
+        }
+        if (uids.size) await client.messageDelete([...uids].join(','), { uid: true }); // \Deleted + EXPUNGE = endgültig
+        return uids.size;
+      } finally {
+        lock.release();
+      }
+    };
+    for (const [folder, list] of byFolder) {
+      for (const p of list) {
+        try {
+          await deleteIn(folder, p, true);
+          for (const t of trash) if (t !== folder) await deleteIn(t, p, false);
+          await sql`UPDATE mail_messages SET server_delete = 'erledigt', server_delete_error = NULL WHERE id = ${p.id}`;
+          done++;
+        } catch (e) {
+          await sql`UPDATE mail_messages SET server_delete_attempts = server_delete_attempts + 1,
+            server_delete = CASE WHEN server_delete_attempts >= 9 THEN 'fehler' ELSE 'offen' END,
+            server_delete_error = ${(e as Error).message.slice(0, 300)} WHERE id = ${p.id}`;
+        }
+      }
+    }
+  } finally {
+    await client.logout().catch(() => client.close());
+  }
+  return done;
 }

@@ -118,7 +118,7 @@ function MailCard({ mail, onDone }: { mail: Mail; onDone: () => void }) {
       <div className="wrap" style={{ marginTop: 10 }}>
         <button className="btn primary" disabled={busy} onClick={() => setPicking(true)}>Zu Aufgabe hinzufügen</button>
         <button className="btn" disabled={busy} onClick={() => run(() => api(`/api/mail/${mail.id}/new-case`, { body: {} }), 'Neue Aufgabe angelegt', true)}>Als neue Aufgabe</button>
-        <button className="btn danger" disabled={busy} onClick={() => setConfirmDiscard(true)}>Verwerfen</button>
+        <button className="btn danger" disabled={busy} onClick={() => setConfirmDiscard(true)}>Löschen</button>
       </div>
       {picking && (
         <PickTodoDialog subject={mail.subject} onClose={() => setPicking(false)} onPick={(t) => {
@@ -127,11 +127,11 @@ function MailCard({ mail, onDone }: { mail: Mail; onDone: () => void }) {
         }} />
       )}
       {confirmDiscard && (
-        <Dialog title="E-Mail verwerfen?" onClose={() => setConfirmDiscard(false)} actions={<>
+        <Dialog title="E-Mail endgültig löschen?" onClose={() => setConfirmDiscard(false)} actions={<>
           <button className="btn" onClick={() => setConfirmDiscard(false)}>Abbrechen</button>
-          <button className="btn danger" onClick={() => { setConfirmDiscard(false); run(() => api(`/api/mail/${mail.id}/discard`, { body: {} }), 'E-Mail verworfen'); }}>Verwerfen</button>
+          <button className="btn danger" onClick={() => { setConfirmDiscard(false); run(async () => { const r = await api<{ serverDeleted: boolean }>(`/api/mail/${mail.id}/discard`, { body: {} }); if (!r.serverDeleted) toast('Gelöscht. Auf dem Mailserver wird es in wenigen Minuten erneut versucht.'); }, 'E-Mail gelöscht, auch auf dem Mailserver'); }}>Endgültig löschen</button>
         </>}>
-          <p>Text und Anhänge werden aus der App gelöscht. Im Postfach selbst bleibt die E-Mail erhalten.</p>
+          <p>Die E-Mail wird mit ihren Anhängen aus der App gelöscht und auch auf dem Mailserver endgültig entfernt, einschließlich Papierkorb („Gelöschte Objekte“). Das lässt sich nicht rückgängig machen.</p>
         </Dialog>
       )}
       {preview && <PreviewDialog doc={preview} onClose={() => setPreview(null)} />}
@@ -231,7 +231,7 @@ export function MailSettings() {
           </>
         ) : (
           <div className="stack">
-            <p>Lege bei deinem Anbieter ein eigenes Postfach an (z. B. ablage@deine-domain.de) und trage hier die Zugangsdaten ein. Die App liest nur neue E-Mails, markiert sie als gelesen und löscht nichts. Das Passwort wird verschlüsselt gespeichert und nie wieder angezeigt.</p>
+            <p>Lege bei deinem Anbieter ein eigenes Postfach an (z. B. ablage@deine-domain.de) und trage hier die Zugangsdaten ein. Die App holt neue E-Mails ab und markiert sie als gelesen. Gelöscht wird im Postfach nur, was du im E-Mail-Eingang verwirfst (dann endgültig, auch aus dem Papierkorb). Das Passwort wird verschlüsselt gespeichert und nie wieder angezeigt.</p>
             <label className="field">Anbieter
               <select defaultValue="" onChange={(e) => { const p = PRESETS[Number(e.target.value)]; if (p) setF((x) => ({ ...x, host: p.host || x.host, port: p.port })); }}>
                 <option value="" disabled>Bitte wählen (füllt die Serveradresse aus)</option>
