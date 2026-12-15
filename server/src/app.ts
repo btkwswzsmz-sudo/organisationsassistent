@@ -57,13 +57,16 @@ export interface AppOptions {
 
 const PUBLIC_ROUTES = new Set(['/api/health', '/api/auth/login', '/api/auth/register', '/api/auth/passkey/options', '/api/auth/passkey/verify']);
 
+/** Für das Protokoll: ohne Abfrageparameter (Suchbegriffe) und ohne den geheimen Kalender-Schlüssel. */
+export const maskUrl = (url: string) => url.split('?')[0].replace(/^\/kalender\/[^/]+/, '/kalender/***');
+
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger
       ? {
           redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'],
           // Ohne Abfrageparameter protokollieren: Suchbegriffe sind persönliche Daten.
-          serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: r.url.split('?')[0], remoteAddress: r.ip }) },
+          serializers: { req: (r: FastifyRequest) => ({ method: r.method, url: maskUrl(r.url), remoteAddress: r.ip }) },
         }
       : false,
     bodyLimit: 1_000_000,

@@ -11,6 +11,11 @@ export const kindLabel = { privat: 'Privat', geschaeftlich: 'Geschäftlich', gem
 export const roleLabel = { owner: 'Eigentümer', admin: 'Administrator', editor: 'Bearbeiter', reader: 'Leser' } as const;
 export const originLabel = { benutzer: 'Benutzer', ki: 'KI-initiiert', gemeinsam: 'Gemeinsam entwickelt', system: 'Systemregel' } as const;
 export const deadlineKindLabel = { rechtlich: 'rechtliche Frist', vertraglich: 'vertragliche Frist', sonstig: 'verbindliche Frist' } as const;
+/** Überschrift mit großem Anfangsbuchstaben, z. B. „Verbindliche Frist“, „Rechtliche Frist“. */
+export function deadlineHeading(kind: keyof typeof deadlineKindLabel | null | undefined): string {
+  const l = deadlineKindLabel[kind ?? 'sonstig'];
+  return l.charAt(0).toUpperCase() + l.slice(1);
+}
 export const recurrenceLabel = { daily: 'täglich', weekly: 'wöchentlich', monthly: 'monatlich', yearly: 'jährlich' } as const;
 
 const dayFmt = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type FollowUpKind, type HistoryEvent, type Task } from '../api';
 import { useApp } from '../context';
-import { deadlineKindLabel, followUpText, formatFull, isOverdue } from '../format';
+import { deadlineHeading, followUpText, formatFull, isOverdue } from '../format';
 import { DeleteDialog } from '../components/DeleteDialog';
 import { DocumentSection, kind as docKind, PreviewDialog, size, type Doc } from '../components/Documents';
 import { HistoryList } from '../components/HistoryList';
@@ -71,7 +71,7 @@ export function TodoDetailPage() {
       {deadlines.length > 0 && (
         <div className="alert warn" role="note">
           {deadlines.map((t) => (
-            <div key={t.id}><strong>Verbindliche {deadlineKindLabel[t.deadlineKind ?? 'sonstig']}:</strong> {t.title}, {formatFull(t.dueAt)}</div>
+            <div key={t.id}><strong>{deadlineHeading(t.deadlineKind)}:</strong> {t.title}, {formatFull(t.dueAt)}</div>
           ))}
           <div className="muted">Fristen werden nie automatisch verschoben.</div>
         </div>
@@ -192,30 +192,39 @@ function EntryComposer({ c }: { c: TodoDetail }) {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Eintrag schon gespeichert, nur der Anhang fehlt noch: erneut nur hochladen, keinen zweiten Eintrag anlegen
+  const [pendingNoteId, setPendingNoteId] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
   const { toast } = useApp();
   useEffect(() => { if (text) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); }, [text]);
+  useEffect(() => { if (!files.length) setPendingNoteId(null); }, [files.length]);
 
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const body = text.trim() || (files.length === 1 ? `Anhang: ${files[0].name}` : `${files.length} Anhänge`);
-      const n = await api<{ id: string }>(`/api/cases/${c.id}/notes`, { body: { body } });
+      let noteId = pendingNoteId;
+      if (!noteId) {
+        const body = text.trim() || (files.length === 1 ? `Anhang: ${files[0].name}` : `${files.length} Anhänge`);
+        const n = await api<{ id: string }>(`/api/cases/${c.id}/notes`, { body: { body } });
+        noteId = n.id;
+        setText('');
+        if (files.length) setPendingNoteId(n.id);
+      }
       if (files.length) {
         const fd = new FormData();
         fd.append('workspaceId', c.workspaceId);
         fd.append('caseId', c.id);
-        fd.append('noteId', n.id);
+        fd.append('noteId', noteId);
         for (const f of files) fd.append('file', f, f.name);
         const res = await fetch('/api/documents', { method: 'POST', body: fd, credentials: 'same-origin' });
         if (!res.ok) {
           const d = await res.json().catch(() => ({}));
-          throw new Error(`Eintrag gespeichert, aber Anhang nicht: ${d.message ?? 'Fehler beim Hochladen'}`);
+          throw new Error(`Eintrag gespeichert, aber Anhang nicht: ${d.message ?? 'Fehler beim Hochladen'}. „Speichern“ versucht nur den Anhang erneut.`);
         }
       }
-      setText('');
+      setPendingNoteId(null);
       setFiles([]);
       toast('Eintrag gespeichert');
     } catch (e) {

@@ -264,7 +264,7 @@ export async function executeProposal(tx: Sql, prop: { kind: ProposalKind; paylo
 
 /** Ein Gesprächsschritt: Modell aufrufen, Lese-Werkzeuge ausführen, Vorschläge speichern – bis die Antwort fertig ist. */
 export async function runTurn(app: FastifyInstance, req: FastifyRequest, provider: AiProvider, conversationId: string, history: Anthropic.MessageParam[],
-  opts: { onText?: (delta: string) => void; model?: string } = {}) {
+  opts: { onText?: (delta: string) => void; model?: string; signal?: AbortSignal } = {}) {
   const { sql } = app;
   const user = req.user;
   const system = systemPrompt(user.displayName, user.timeZone, new Date());
@@ -273,6 +273,8 @@ export async function runTurn(app: FastifyInstance, req: FastifyRequest, provide
   const proposals: string[] = [];
   let text = '';
   for (let step = 0; step < MAX_STEPS; step++) {
+    // Gerät hat das Gespräch verlassen: keine weiteren (kostenpflichtigen) KI-Schritte
+    if (opts.signal?.aborted) throw new Error('abgebrochen');
     const params = { max_tokens: 16000, system, tools: TOOLS, messages, output_config: { effort: 'low' } } as never;
     // Text sofort weiterreichen (Gesprächsmodus); zwischen zwei Schritten ein Absatz
     let stepStarted = false;
@@ -283,9 +285,9 @@ export async function runTurn(app: FastifyInstance, req: FastifyRequest, provide
     });
     let res: Anthropic.Message;
     if (emit && provider.stream) {
-      res = await provider.stream(params, { model: opts.model }, emit);
+      res = await provider.stream(params, { model: opts.model, signal: opts.signal }, emit);
     } else {
-      res = await provider.create(params, { model: opts.model });
+      res = await provider.create(params, { model: opts.model, signal: opts.signal });
       if (emit) {
         const t = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
         if (t && res.stop_reason !== 'refusal') emit(t);

@@ -1304,7 +1304,7 @@ describe('Kalender-Abo (Umbau Etappe 5)', () => {
 
     await a.patch('/api/calendar', { detailed: true });
     const detailed = (await app.inject({ method: 'GET', url: path })).body.replace(/\r\n /g, '');
-    expect(detailed).toContain('SUMMARY:Rückfrage: Scheidung Anwalt\; geheim');
+    expect(detailed).toContain('SUMMARY:Rückfrage: Scheidung Anwalt\\; geheim');
     expect(detailed).toContain('Kanzlei\\, anrufen');
 
     // anderer Person: nichts; neuer Link macht alten ungültig; Abschalten
@@ -1318,3 +1318,62 @@ describe('Kalender-Abo (Umbau Etappe 5)', () => {
     expect((await app.inject({ method: 'GET', url: '/kalender/kurz.ics' })).statusCode).toBe(400);
   });
 });
+
+describe('Korrekturen aus der Prüfung vom 15.12.2026', () => {
+  it('Aufgaben ohne Position (z. B. von der Assistentin) stehen oben und lassen sich genau platzieren', async () => {
+    const a = await user(app, 'Ordnung');
+    const w = a.workspaces.privat;
+    const x = (await a.post('/api/cases', { workspaceId: w, title: 'Eins' })).body;
+    const y = (await a.post('/api/cases', { workspaceId: w, title: 'Zwei' })).body;
+    await a.post(`/api/todos/${x.id}/move`, { afterId: null }); // Eins, Zwei
+    const [ki] = await sql<{ id: string }[]>`INSERT INTO cases (workspace_id, title, created_by) VALUES (${w}, 'Von KI', ${a.id}) RETURNING id`;
+    const titles = async () => (await a.get('/api/todos')).body.map((t: any) => t.title);
+    expect(await titles()).toEqual(['Von KI', 'Eins', 'Zwei']);
+    await a.post(`/api/todos/${y.id}/move`, { afterId: ki.id });
+    expect(await titles()).toEqual(['Von KI', 'Zwei', 'Eins']);
+    await a.post(`/api/todos/${ki.id}/move`, { afterId: x.id });
+    expect(await titles()).toEqual(['Zwei', 'Eins', 'Von KI']);
+  });
+
+  it('Reihenfolge gehört jeder Person selbst; Leser ändern nichts an den Aufgaben', async () => {
+    const a = await user(app, 'OrdA');
+    const r = await user(app, 'OrdLeser');
+    const rEmail = (await r.get('/api/auth/me')).body.email;
+    const shared = (await a.post('/api/workspaces', { name: 'Team-Reihenfolge', kind: 'gemeinsam' })).body;
+    await a.post(`/api/workspaces/${shared.id}/members`, { email: rEmail, role: 'reader' });
+    const p = (await a.post('/api/cases', { workspaceId: shared.id, title: 'P' })).body;
+    const q = (await a.post('/api/cases', { workspaceId: shared.id, title: 'Q' })).body;
+    const titles = async (who: typeof a) => (await who.get(`/api/todos?workspaceId=${shared.id}`)).body.map((t: any) => t.title);
+    expect(await titles(a)).toEqual(['Q', 'P']);
+    const before = (await sql`SELECT id, version, sort_key FROM cases WHERE workspace_id = ${shared.id} ORDER BY id`);
+    expect((await r.post(`/api/todos/${p.id}/move`, { afterId: null })).status).toBe(200);
+    expect(await titles(r)).toEqual(['P', 'Q']);
+    expect(await titles(a)).toEqual(['Q', 'P']); // andere Person unberührt
+    expect(await sql`SELECT id, version, sort_key FROM cases WHERE workspace_id = ${shared.id} ORDER BY id`).toEqual(before);
+    expect(q.id).toBeTruthy();
+  });
+
+  it('Teilaufgaben in einer Aufgabe erinnern weiter, ohne Doppel zur Wiedervorlage', async () => {
+    const a = await user(app, 'Teil');
+    await a.patch('/api/settings', { quietStart: '00:00', quietEnd: '00:00' });
+    const w = a.workspaces.privat;
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const c = (await a.post('/api/cases', { workspaceId: w, title: 'Umzug', followUpAt: at })).body;
+    const gleich = (await a.post('/api/tasks', { workspaceId: w, caseId: c.id, title: 'Gleich', dueAt: at })).body;
+    const anders = (await a.post('/api/tasks', { workspaceId: w, caseId: c.id, title: 'Anders', dueAt: new Date(Date.now() - 120_000).toISOString() })).body;
+    await runReminderCycle(sql, fakeSender, new Date());
+    const n = (await sql`SELECT kind, task_id, url FROM notifications WHERE user_id = ${a.id}`);
+    expect(n.filter((x: any) => x.kind === 'wiedervorlage')).toHaveLength(1);
+    const faellig = n.filter((x: any) => x.kind === 'faellig');
+    expect(faellig.map((x: any) => x.taskId)).toEqual([anders.id]);
+    expect(faellig[0].url).toBe(`/todo/${c.id}`);
+    expect(gleich.id).toBeTruthy();
+  });
+
+  it('Protokoll enthält den geheimen Kalender-Schlüssel nicht', async () => {
+    const { maskUrl } = await import('../src/app.js');
+    expect(maskUrl('/kalender/AbC_geheim-123.ics')).toBe('/kalender/***');
+    expect(maskUrl('/api/search?q=Arzt')).toBe('/api/search');
+  });
+});
+

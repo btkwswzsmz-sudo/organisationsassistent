@@ -1,6 +1,11 @@
-# Status (15.12.2026, Version 0.13.0)
+# Status (15.12.2026, Version 0.13.1)
 
-## Implementiert und automatisiert getestet (71 API-Tests grün, dazu 1 Test gegen echten IMAP-Server mit `MAIL_TEST_IMAP`)
+## Implementiert und automatisiert getestet (78 API-Tests grün, dazu 1 Test gegen echten IMAP-Server mit `MAIL_TEST_IMAP`)
+
+## Code-Prüfung 15.12.2026 (Wunsch Norman)
+- Unabhängige Prüfung des Umbaus 0.8–0.13: keine kritischen Fehler; Grundregeln (KI nur mit Freigabe, Fristen nie
+  automatisch, neutrale Inhalte) eingehalten. Alle gefundenen Schwachstellen in 0.13.1 behoben (siehe CHANGELOG),
+  mit neuen Tests. Beim Einspielen läuft Migration 013 (Reihenfolge je Person). Noch nicht auf dem Server.
 
 ## Umbau auf To-do-Liste (Wunsch vom 15.12.2026, 5 Etappen)
 - ✅ Etappe 1: Startseite = To-do-Liste (nur Überschriften, per Ziehen sortierbar, Maus/Finger/Pfeiltasten),
