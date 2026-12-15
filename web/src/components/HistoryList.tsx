@@ -7,7 +7,7 @@ const actionLabel: Record<string, string> = {
   close: 'abgeschlossen', archive: 'archiviert', reactivate: 'reaktiviert', link: 'verknüpft', add_contact: 'Ansprechpartner zugeordnet',
   remove_contact: 'Ansprechpartner entfernt', reorder: 'in der Liste verschoben', upload: 'Anhang hinzugefügt', delete: 'gelöscht', deadline_change: 'Frist geändert', assign: 'zugeordnet', discard: 'verworfen',
 };
-const entityLabel: Record<string, string> = { case: 'To-do', task: 'Aufgabe', note: 'Eintrag', document: 'Anhang', contact: 'Ansprechpartner', inbox: 'Eingang' };
+const entityLabel: Record<string, string> = { case: 'Aufgabe', task: 'Teilaufgabe', note: 'Eintrag', document: 'Anhang', contact: 'Ansprechpartner', inbox: 'Eingang' };
 
 const show = (v: unknown) => {
   if (v === null || v === undefined || v === '') return '–';

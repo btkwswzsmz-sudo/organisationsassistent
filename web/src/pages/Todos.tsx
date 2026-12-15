@@ -58,21 +58,21 @@ export function TodoListPage() {
   return (
     <>
       <div className="row" style={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <h1>To-dos</h1>
+        <h1>Aufgaben</h1>
         <div className="meta" aria-live="polite">
           <span className="badge">{order.length} offen</span>
           {due > 0 && <span className="badge warn">{due} fällig</span>}
         </div>
       </div>
       <form className="row todo-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
-        <label className="grow"><span className="sr-only">Neues To-do</span>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Neues To-do …" maxLength={300} enterKeyHint="done" />
+        <label className="grow"><span className="sr-only">Neue Aufgabe</span>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Neue Aufgabe …" maxLength={300} enterKeyHint="done" />
         </label>
-        <button className="btn primary" disabled={!title.trim() || busy} aria-label="To-do hinzufügen"><IconPlus /></button>
+        <button className="btn primary" disabled={!title.trim() || busy} aria-label="Aufgabe hinzufügen"><IconPlus /></button>
       </form>
       {q.isLoading && <p className="muted">Lädt …</p>}
       {q.error && <div className="alert error">{(q.error as Error).message}</div>}
-      {q.data && order.length === 0 && <p className="empty">Alles erledigt. Neue To-dos oben eintragen oder mit „+“.</p>}
+      {q.data && order.length === 0 && <p className="empty">Alles erledigt. Neue Aufgaben oben eintragen oder mit „+“.</p>}
       <SortableList items={order} onMove={move} />
       <p className="muted small-note">Zum Sortieren am Griff ⠿ ziehen (oder Griff antippen und Pfeiltasten nutzen). Erledigtes findest du im <Link to="/archiv">Archiv</Link>.</p>
     </>
@@ -169,7 +169,7 @@ export function ArchivePage() {
   return (
     <>
       <h1>Archiv</h1>
-      <p className="muted">Erledigte To-dos. Sie bleiben mit Dokumentation und Anhängen erhalten und lassen sich wieder öffnen.</p>
+      <p className="muted">Erledigte Aufgaben. Sie bleiben mit Dokumentation und Anhängen erhalten und lassen sich wieder öffnen.</p>
       {q.isLoading && <p className="muted">Lädt …</p>}
       {q.data?.length === 0 && <p className="empty">Noch nichts archiviert.</p>}
       <ul className="list todo-list">
@@ -234,7 +234,7 @@ export function NewTodoDialog({ onClose }: { onClose: () => void }) {
         body: { workspaceId: ws, title: title.trim(), followUpAt: fu.at, followUpKind: fu.at ? (fu.kind ?? 'abarbeiten') : fu.kind, followUpNote: fu.note },
       });
       await qc.invalidateQueries({ queryKey: ['todos'] });
-      toast('To-do angelegt');
+      toast('Aufgabe angelegt');
       onClose();
       if (open) nav(`/todo/${c.id}`);
     } catch (e) {
@@ -243,7 +243,7 @@ export function NewTodoDialog({ onClose }: { onClose: () => void }) {
     }
   };
   return (
-    <Dialog title="Neues To-do" onClose={onClose} actions={<>
+    <Dialog title="Neue Aufgabe" onClose={onClose} actions={<>
       <button className="btn" onClick={onClose}>Abbrechen</button>
       <button className="btn" disabled={!title.trim() || !ws || busy} onClick={() => save(true)}>Speichern und öffnen</button>
       <button className="btn primary" disabled={!title.trim() || !ws || busy} onClick={() => save(false)}>Speichern</button>

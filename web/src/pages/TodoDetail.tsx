@@ -33,7 +33,7 @@ export function TodoDetailPage() {
 
   if (q.isLoading) return <p className="muted">Lädt …</p>;
   if (q.error || !q.data) {
-    return <div className="alert error">{q.error instanceof ApiError && q.error.status === 404 ? 'Dieses To-do gibt es nicht (mehr).' : (q.error as Error)?.message}</div>;
+    return <div className="alert error">{q.error instanceof ApiError && q.error.status === 404 ? 'Diese Aufgabe gibt es nicht (mehr).' : (q.error as Error)?.message}</div>;
   }
   const c = q.data;
   const canEdit = c.role !== 'reader';
@@ -59,7 +59,7 @@ export function TodoDetailPage() {
 
   return (
     <>
-      <Link to={open ? '/' : '/archiv'} className="btn small" style={{ marginBottom: 10 }}><IconBack size={16} /> {open ? 'To-dos' : 'Archiv'}</Link>
+      <Link to={open ? '/' : '/archiv'} className="btn small" style={{ marginBottom: 10 }}><IconBack size={16} /> {open ? 'Aufgaben' : 'Archiv'}</Link>
       <TitleEditor c={c} canEdit={canEdit} />
       <div className="meta" style={{ marginBottom: 12 }}>
         <span className="badge">{c.workspace.name}</span>
@@ -102,9 +102,9 @@ export function TodoDetailPage() {
       )}
       <div style={{ marginTop: 16 }}>{hist.data && <HistoryList events={hist.data} />}</div>
       {deleting && (
-        <DeleteDialog what="To-do" url={`/api/cases/${id}/delete`}
+        <DeleteDialog what="Aufgabe" url={`/api/cases/${id}/delete`}
           detail={`„${c.title}“ mit ${c.notes.length} Einträgen und ${c.documents.length} Anhängen.`}
-          onClose={() => setDeleting(false)} onDeleted={() => { toast('To-do gelöscht'); qc.invalidateQueries(); nav('/'); }} />
+          onClose={() => setDeleting(false)} onDeleted={() => { toast('Aufgabe gelöscht'); qc.invalidateQueries(); nav('/'); }} />
       )}
     </>
   );

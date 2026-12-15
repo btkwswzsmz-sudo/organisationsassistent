@@ -79,7 +79,7 @@ export function App() {
 
 type NavItem = [string, string, (p: { size?: number }) => ReactNode];
 const mainNav: NavItem[] = [
-  ['/', 'To-dos', IconCheck],
+  ['/', 'Aufgaben', IconCheck],
   ['/archiv', 'Archiv', IconFolder],
   ['/assistent', 'Assistentin', IconAssistant],
 ];
@@ -117,7 +117,7 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
         <div className="sep" />
         {extraNav.map(([to, label, Icon]) => <NavLink key={to} to={to}><Icon /> {label}</NavLink>)}
         <NavLink to="/mehr"><IconMore /> Mehr</NavLink>
-        <button className="btn primary quick" onClick={() => setNewTodo(true)}><IconPlus /> Neues To-do</button>
+        <button className="btn primary quick" onClick={() => setNewTodo(true)}><IconPlus /> Neue Aufgabe</button>
         <button className="btn quick-secondary" onClick={() => setCapture(true)}>Schnell notieren (Eingangskorb)</button>
       </nav>
       <main className="main">
@@ -166,9 +166,9 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
       </main>
       {/* iPhone: fünf Plätze, „+“ in der Mitte statt schwebendem Knopf (verdeckt sonst Bedienelemente) */}
       <nav className="bottomnav" aria-label="Hauptnavigation">
-        <NavLink to="/" end><IconCheck /> To-dos</NavLink>
+        <NavLink to="/" end><IconCheck /> Aufgaben</NavLink>
         <NavLink to="/archiv"><IconFolder /> Archiv</NavLink>
-        <button className="nav-plus" aria-label="Neues To-do" onClick={() => setNewTodo(true)}><span><IconPlus size={26} /></span></button>
+        <button className="nav-plus" aria-label="Neue Aufgabe" onClick={() => setNewTodo(true)}><span><IconPlus size={26} /></span></button>
         <NavLink to="/assistent"><IconAssistant /> Assistentin</NavLink>
         <NavLink to="/mehr"><IconMore /> Mehr</NavLink>
       </nav>

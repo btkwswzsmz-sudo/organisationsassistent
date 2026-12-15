@@ -73,7 +73,7 @@ export async function documentRoutes(app: FastifyInstance) {
       const [n] = await sql<{ workspaceId: string; caseId: string | null }[]>`SELECT workspace_id, case_id FROM notes WHERE id = ${meta.noteId}`;
       if (!n || n.workspaceId !== meta.workspaceId) throw new HttpError(422, 'cross_workspace', 'Bezug muss im selben Arbeitsbereich liegen');
       if (!meta.caseId) meta.caseId = n.caseId ?? undefined;
-      else if (n.caseId !== meta.caseId) throw new HttpError(422, 'note_mismatch', 'Eintrag gehört zu einem anderen To-do');
+      else if (n.caseId !== meta.caseId) throw new HttpError(422, 'note_mismatch', 'Eintrag gehört zu einer anderen Aufgabe');
     }
 
     // Erst alle Dateien prüfen, dann speichern – damit kein Teil-Upload mit unzulässigen Dateien entsteht.

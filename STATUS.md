@@ -7,7 +7,8 @@
   Wiedervorlage mit Datum/Uhrzeit und Art (Rückfrage, E-Mail, Abarbeiten, eigene Notiz), Push zur Wiedervorlage
 - ✅ Etappe 2: Detailseite mit Dokumentationsverlauf (Datum/Uhrzeit automatisch), Anhänge fest je Eintrag,
   Sammelansicht „Alle Anhänge“, Erledigt → Archiv (mit Rückgängig), Löschen, Historie
-- Technisch: Ein To-do ist ein Vorgang (`cases`), Migration 007 übernimmt offene Aufgaben ohne Vorgang als eigene
+- Oberfläche sagt „Aufgaben“ statt „To-dos“ (Wunsch Norman); frühere Aufgaben im Inneren heißen „Teilaufgaben“.
+- Technisch: Ein To-do (Oberfläche: Aufgabe) ist ein Vorgang (`cases`), Migration 007 übernimmt offene Aufgaben ohne Vorgang als eigene
   To-dos und die nächste Fälligkeit als Wiedervorlage. Fristen bleiben unverändert an den Aufgaben und werden im
   To-do angezeigt. Bisherige Ansichten (Tagescockpit, Planung, Vorgänge, Warteliste) bleiben über „Mehr“ erreichbar.
 - Version 0.8.0 nur lokal getestet (Browser Mac und iPhone 13, auch Ziehen per Touch), noch nicht auf dem Server.

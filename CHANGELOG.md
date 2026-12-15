@@ -7,7 +7,9 @@
   Push-Erinnerung zum Zeitpunkt (neutraler Text), endet beim Verschieben oder Erledigen
 - Detailseite: Dokumentation als Verlauf mit Datum und Uhrzeit, Anhänge fest dem Eintrag zugeordnet,
   „Alle Anhänge“ als Sammelansicht, „Erledigt – ins Archiv“ (rückgängig machbar), Löschen mit Bestätigung
-- Neue Seite „Archiv“; Navigation: To-dos, Archiv, +, Assistentin, Mehr
+- Neue Seite „Archiv“; Navigation: Aufgaben, Archiv, +, Assistentin, Mehr
+- Benennung (Wunsch Norman): In der Oberfläche heißen To-dos „Aufgaben“; die bisherigen Aufgaben innerhalb
+  einer Aufgabe heißen „Teilaufgaben“ (erweiterte Ansicht)
 - Bestehende Daten: offene Aufgaben ohne Vorgang werden eigene To-dos; nächste Fälligkeit wird Wiedervorlage;
   verbindliche Fristen bleiben unverändert und erscheinen als Hinweis im To-do
 - Erinnerungen für Aufgaben innerhalb eines To-dos laufen jetzt über die Wiedervorlage des To-dos (keine Doppelten)

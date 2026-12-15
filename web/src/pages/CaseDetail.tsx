@@ -68,7 +68,7 @@ export function CaseDetailPage() {
 
   return (
     <>
-      <Link to={`/todo/${id}`} className="btn small" style={{ marginBottom: 8 }}><IconBack size={16} /> Zum To-do</Link>
+      <Link to={`/todo/${id}`} className="btn small" style={{ marginBottom: 8 }}><IconBack size={16} /> Zur Aufgabe</Link>
       <div className="row">
         <h1 className="grow">{c.title}</h1>
         {canEdit && <button className="iconbtn" aria-label="Vorgang bearbeiten" onClick={() => setDialog('edit')}><IconEdit size={18} /></button>}
@@ -97,10 +97,10 @@ export function CaseDetailPage() {
       )}
 
       <h2 className="section-title">
-        <span>Aufgaben & Wiedervorlagen <span className="count">({open.length})</span></span>
+        <span>Teilaufgaben & Termine <span className="count">({open.length})</span></span>
         {canEdit && <button className="btn small" onClick={() => setDialog('task')}><IconPlus size={16} /> Neu</button>}
       </h2>
-      {open.length === 0 && <p className="empty">Keine offenen Aufgaben. Soll eine Wiedervorlage angelegt werden?</p>}
+      {open.length === 0 && <p className="empty">Keine offenen Teilaufgaben.</p>}
       <ul className="list">{tasks.map((t) => <TaskItem key={t.id} task={t} showCase={false} />)}</ul>
       {done.length > 0 && (
         <button className="btn small" onClick={() => setShowDone(!showDone)}>{showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>
@@ -160,7 +160,7 @@ export function CaseDetailPage() {
 
       {dialog === 'delete' && (
         <DeleteDialog what="Vorgang" url={`/api/cases/${c.id}/delete`}
-          detail={`Gelöscht werden „${c.title}“ mit allen Aufgaben, Notizen und Dokumenten.`}
+          detail={`Gelöscht werden „${c.title}“ mit allen Teilaufgaben, Einträgen und Anhängen.`}
           onClose={() => setDialog(null)}
           onDeleted={() => { toast('Vorgang gelöscht'); invalidate(); navigate('/themen'); }} />
       )}
