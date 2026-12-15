@@ -7,6 +7,8 @@ import { MicButton } from '../components/MicButton';
 import { useInvalidate } from '../components/TaskItem';
 import { formatFull } from '../format';
 import { chosenVoice, germanVoices, onVoicesReady, saveVoice, speak, speechOutputSupported, stopSpeaking } from '../voice';
+import { isEndPhrase, listenOnce, SentenceSpeaker, streamMessage, transcribe, unlockSpeech, warmUpSpeech } from '../conversation';
+import { IconMic } from '../icons';
 
 interface Proposal {
   id: string; kind: string; summary: string; reason: string; status: 'offen' | 'ausgefuehrt' | 'abgelehnt' | 'fehlgeschlagen';
@@ -86,22 +88,34 @@ export function ConversationPage() {
     if (first && speakOn) speak(first);
   }, []);
 
-  const send = async (raw?: string) => {
+  const [live, setLive] = useState('');
+  const [talk, setTalk] = useState(false);
+  /** Nachricht senden; die Antwort erscheint Stück für Stück und wird Satz für Satz vorgelesen. */
+  const send = async (raw?: string, voice = false) => {
     const msg = (raw ?? text).trim();
-    if (!msg || busy) return;
+    if (!msg || busy) return false;
     setBusy(true);
     setError(null);
     setPending(msg);
+    setLive('');
+    stopSpeaking();
+    const speaker = new SentenceSpeaker(speakOn || voice);
     try {
-      const r = await api<{ text: string }>(`/api/assistant/conversations/${id}/messages`, { body: { text: msg } });
-      setText('');
+      await streamMessage(id!, msg, voice, (d) => { setLive((x) => x + d); speaker.push(d); });
+      if (!raw) setText('');
       await q.refetch();
-      if (speakOn && r.text) speak(r.text);
+      setLive('');
+      setPending(null);
+      setBusy(false);
+      await speaker.finish();
+      return true;
     } catch (e) {
+      speaker.cancel();
       setError(e instanceof Error ? e.message : 'Fehler');
-    } finally {
       setBusy(false);
       setPending(null);
+      setLive('');
+      return false;
     }
   };
   const decide = async (p: Proposal, action: 'approve' | 'reject') => {
@@ -146,7 +160,9 @@ export function ConversationPage() {
           </li>
         ))}
         {pending && <li className="bubble user" style={{ opacity: 0.7 }}>{pending}</li>}
-        {busy && <li className="bubble assistant muted">Denkt nach …</li>}
+        {busy && (live
+          ? <li className="bubble assistant"><div style={{ whiteSpace: 'pre-wrap' }}>{live}</div></li>
+          : <li className="bubble assistant muted">Denkt nach …</li>)}
       </ul>
       {open.length > 0 && (
         <section>
@@ -184,6 +200,9 @@ export function ConversationPage() {
         </details>
       )}
       <div ref={endRef} />
+      {talk ? (
+        <VoiceMode onEnd={() => setTalk(false)} send={(t) => send(t, true)} error={error} />
+      ) : (
       <div className="card sticky-actions">
         {error && <div className="alert error" role="alert">{error}</div>}
         <label className="field"><span className="sr-only">Nachricht an die Assistentin</span>
@@ -193,9 +212,113 @@ export function ConversationPage() {
         <div className="wrap">
           <MicButton onText={(t) => { stopSpeaking(); send((text.trim() ? text.trim() + ' ' : '') + t); }} />
           <button className="btn primary" disabled={!text.trim() || busy} onClick={() => send()}>Senden</button>
+          {typeof MediaRecorder !== 'undefined' && (
+            <button className="btn talk-start" disabled={busy} onClick={() => { unlockSpeech(); setTalk(true); }}>
+              <IconMic size={18} /> Gespräch (freihändig)
+            </button>
+          )}
         </div>
       </div>
+      )}
     </>
+  );
+}
+
+type Phase = 'hoert' | 'erkennt' | 'denkt' | 'spricht' | 'pause';
+const phaseLabel: Record<Phase, string> = {
+  hoert: 'Ich höre zu …', erkennt: 'Verstehe …', denkt: 'Denke nach …', spricht: 'Spreche … (zum Unterbrechen tippen)', pause: 'Pausiert',
+};
+
+/**
+ * Freihändiger Gesprächsmodus: hört zu, erkennt selbst das Ende des Satzes, schickt ihn ab,
+ * liest die Antwort vor und hört danach wieder zu. Beenden per Knopf oder „Danke, das war's“.
+ */
+function VoiceMode({ onEnd, send, error }: { onEnd: () => void; send: (t: string) => Promise<boolean>; error: string | null }) {
+  const [phase, setPhase] = useState<Phase>('hoert');
+  const [level, setLevel] = useState(0);
+  const [heard, setHeard] = useState('');
+  const [note, setNote] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  const running = useRef(true);
+  const ctx = useRef<AudioContext | null>(null);
+  const phaseRef = useRef<Phase>('hoert');
+  const set = (p: Phase) => { phaseRef.current = p; setPhase(p); };
+
+  useEffect(() => {
+    running.current = true;
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    ctx.current = new AC();
+    ctx.current.resume().catch(() => {});
+    loop();
+    return () => {
+      running.current = false;
+      abort.current?.abort();
+      stopSpeaking();
+      ctx.current?.close().catch(() => {});
+    };
+  }, []);
+
+  const loop = async () => {
+    let quiet = 0;
+    while (running.current) {
+      set('hoert');
+      setNote(null);
+      warmUpSpeech();
+      abort.current = new AbortController();
+      let blob: Blob | null;
+      try {
+        blob = await listenOnce({ ctx: ctx.current!, signal: abort.current.signal, onLevel: (l) => setLevel(l) });
+      } catch {
+        setNote('Kein Zugriff auf das Mikrofon. Bitte in den Einstellungen erlauben.');
+        set('pause');
+        return;
+      }
+      setLevel(0);
+      if (!running.current) return;
+      if (!blob) {
+        if (++quiet >= 2) { setNote('Ich habe eine Weile nichts gehört und pausiere.'); set('pause'); return; }
+        continue;
+      }
+      quiet = 0;
+      set('erkennt');
+      let t = '';
+      try { t = await transcribe(blob); } catch (e) { setNote(e instanceof Error ? e.message : 'Nicht verstanden'); continue; }
+      if (!running.current) return;
+      if (!t) { setNote('Nicht verstanden, bitte noch einmal.'); continue; }
+      setHeard(t);
+      if (isEndPhrase(t)) { onEnd(); return; }
+      set('denkt');
+      const speaking = send(t);
+      // Sobald der erste Satz vorgelesen wird, zeigt die Anzeige „Spreche“
+      const watch = window.setInterval(() => { if (window.speechSynthesis?.speaking && phaseRef.current === 'denkt') set('spricht'); }, 150);
+      const ok = await speaking;
+      window.clearInterval(watch);
+      if (!ok) { set('pause'); return; }
+    }
+  };
+
+  const interrupt = () => {
+    if (phaseRef.current === 'spricht' || phaseRef.current === 'denkt') stopSpeaking();
+  };
+  const resume = () => { unlockSpeech(); running.current = true; loop(); };
+
+  return (
+    <div className={`card sticky-actions voice-mode phase-${phase}`} onClick={interrupt}>
+      {error && <div className="alert error" role="alert">{error}</div>}
+      <div className="voice-row">
+        <div className="voice-orb" style={{ transform: `scale(${1 + level * 0.2})` }} aria-hidden="true"><IconMic size={26} /></div>
+        <div className="grow">
+          <strong role="status" aria-live="polite">{phaseLabel[phase]}</strong>
+          {heard && <div className="muted voice-heard">Du: „{heard}“</div>}
+          {note && <div className="muted">{note}</div>}
+        </div>
+      </div>
+      <div className="wrap" style={{ marginTop: 8 }}>
+        {phase === 'pause' && <button className="btn primary" onClick={(e) => { e.stopPropagation(); resume(); }}>Weiter zuhören</button>}
+        <button className="btn danger" onClick={(e) => { e.stopPropagation(); running.current = false; abort.current?.abort(); stopSpeaking(); onEnd(); }}>Gespräch beenden</button>
+      </div>
+      <p className="muted small-note" style={{ margin: '6px 0 0' }}>Sprich einfach los. Ich antworte nach einer kurzen Pause. Zum Beenden „Danke, das war's“ sagen.</p>
+    </div>
   );
 }
 

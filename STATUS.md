@@ -1,6 +1,6 @@
-# Status (15.12.2026, Version 0.12.1)
+# Status (15.12.2026, Version 0.13.0)
 
-## Implementiert und automatisiert getestet (70 API-Tests grün, dazu 1 Test gegen echten IMAP-Server mit `MAIL_TEST_IMAP`)
+## Implementiert und automatisiert getestet (71 API-Tests grün, dazu 1 Test gegen echten IMAP-Server mit `MAIL_TEST_IMAP`)
 
 ## Umbau auf To-do-Liste (Wunsch vom 15.12.2026, 5 Etappen)
 - ✅ Etappe 1: Startseite = To-do-Liste (nur Überschriften, per Ziehen sortierbar, Maus/Finger/Pfeiltasten),
@@ -30,7 +30,10 @@
   KI-Attrappe (API-Tests und Browser Mac/iPhone). Version 0.6.0 läuft auf dem Server; 0.7.0 noch nicht.
 - ⏳ Live-Betrieb: Norman legt AWS-Konto an (Frankfurt, Budget 30 €, Claude-Zugang, Bedrock-API-Schlüssel);
   Schlüssel kommt über den Schlüsselbund des Macs in `deploy/.env` (`AI_PROVIDER=bedrock`).
-- ○ Freihändiger Gesprächsmodus (Zuhören nach dem Vorlesen), Vorschläge aus der Assistentin in der 14-Tage-Planung
+- ✅ Freihändiger Gesprächsmodus mit Satz-für-Satz-Vorlesen und Datenstrom (v0.13.0, mit Test-KI und
+  künstlichem Mikrofon geprüft; echter Test wartet auf AWS-Freischaltung)
+- ○ Optional: Live-Spracherkennung (AWS Transcribe Frankfurt, kostet) – nur mit Zustimmung
+- ○, Vorschläge aus der Assistentin in der 14-Tage-Planung
 
 
 ## Version 0.6.0: alle 25 Punkte des Testberichts behoben (noch nicht auf dem Server)

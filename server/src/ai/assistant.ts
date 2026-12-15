@@ -263,7 +263,8 @@ export async function executeProposal(tx: Sql, prop: { kind: ProposalKind; paylo
 }
 
 /** Ein Gesprächsschritt: Modell aufrufen, Lese-Werkzeuge ausführen, Vorschläge speichern – bis die Antwort fertig ist. */
-export async function runTurn(app: FastifyInstance, req: FastifyRequest, provider: AiProvider, conversationId: string, history: Anthropic.MessageParam[]) {
+export async function runTurn(app: FastifyInstance, req: FastifyRequest, provider: AiProvider, conversationId: string, history: Anthropic.MessageParam[],
+  opts: { onText?: (delta: string) => void; model?: string } = {}) {
   const { sql } = app;
   const user = req.user;
   const system = systemPrompt(user.displayName, user.timeZone, new Date());
@@ -272,13 +273,24 @@ export async function runTurn(app: FastifyInstance, req: FastifyRequest, provide
   const proposals: string[] = [];
   let text = '';
   for (let step = 0; step < MAX_STEPS; step++) {
-    const res = await provider.create({
-      max_tokens: 16000,
-      system,
-      tools: TOOLS,
-      messages,
-      output_config: { effort: 'low' },
-    } as never);
+    const params = { max_tokens: 16000, system, tools: TOOLS, messages, output_config: { effort: 'low' } } as never;
+    // Text sofort weiterreichen (Gesprächsmodus); zwischen zwei Schritten ein Absatz
+    let stepStarted = false;
+    const emit = opts.onText && ((d: string) => {
+      if (!stepStarted && text) opts.onText!('\n\n');
+      stepStarted = true;
+      opts.onText!(d);
+    });
+    let res: Anthropic.Message;
+    if (emit && provider.stream) {
+      res = await provider.stream(params, { model: opts.model }, emit);
+    } else {
+      res = await provider.create(params, { model: opts.model });
+      if (emit) {
+        const t = res.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
+        if (t && res.stop_reason !== 'refusal') emit(t);
+      }
+    }
     await logAiUsage(sql, user.id, res.usage);
     if (res.stop_reason === 'refusal') {
       text = 'Dabei kann ich leider nicht helfen.';

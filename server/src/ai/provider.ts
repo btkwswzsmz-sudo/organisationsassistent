@@ -9,7 +9,11 @@ export interface AiProvider {
   model: string;
   /** Modell für Zusammenfassungen (AI_MODEL_SUMMARY, sonst wie model) – lässt sich günstiger wählen. */
   summaryModel?: string;
+  /** Modell fürs gesprochene Gespräch (AI_MODEL_CHAT, sonst wie model) – schneller antwortend. */
+  chatModel?: string;
   create(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>, opts?: { model?: string }): Promise<Anthropic.Message>;
+  /** Wie create, liefert den Text aber schon während des Schreibens (für sofortiges Vorlesen). */
+  stream?(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>, opts: { model?: string }, onText: (delta: string) => void): Promise<Anthropic.Message>;
 }
 
 /**
@@ -29,6 +33,12 @@ export async function providerFromEnv(env = process.env): Promise<AiProvider | n
     name: `Claude (Amazon Bedrock, ${region})`,
     model,
     summaryModel: env.AI_MODEL_SUMMARY ?? model,
+    chatModel: env.AI_MODEL_CHAT ?? model,
     create: (params, opts) => client.messages.create({ ...params, model: opts?.model ?? model }),
+    stream: (params, opts, onText) => {
+      const s = client.messages.stream({ ...params, model: opts.model ?? model } as never);
+      s.on('text', (d: string) => onText(d));
+      return s.finalMessage();
+    },
   };
 }

@@ -1,5 +1,7 @@
 {$DOMAIN} {
-	encode gzip
+	# Live-Antworten der Assistentin (Gesprächsmodus) nicht puffern/komprimieren
+	@compress not path_regexp ^/api/assistant/.*/stream$
+	encode @compress gzip
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -7,5 +9,7 @@
 		Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
 		-Server
 	}
-	reverse_proxy app:3000
+	reverse_proxy app:3000 {
+		flush_interval -1
+	}
 }

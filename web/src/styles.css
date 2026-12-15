@@ -309,3 +309,14 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 .pick-item:hover, .pick-item:focus-visible { border-color: var(--accent, #2563eb); }
 .warn-text { color: var(--warn, #b45309); }
 .nav-count { margin-left: auto; }
+
+/* Gesprächsmodus */
+.voice-row { display: flex; align-items: center; gap: 18px; padding-left: 4px; }
+.voice-orb { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--primary); color: var(--primary-text); transition: transform 80ms linear; }
+.phase-denkt .voice-orb, .phase-erkennt .voice-orb { animation: orb-pulse 1.2s ease-in-out infinite; opacity: 0.8; }
+.phase-spricht .voice-orb { background: var(--ok); }
+.phase-pause .voice-orb { background: var(--muted); }
+.voice-heard { overflow-wrap: anywhere; }
+@keyframes orb-pulse { 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .voice-orb { transition: none; animation: none !important; } }

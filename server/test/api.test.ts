@@ -1012,6 +1012,35 @@ describe('Assistentin (Etappe 4, mit Attrappe statt echter KI)', () => {
     void far;
   });
 
+  it('Gesprächsmodus: Antwort kommt als Datenstrom, mit Werkzeugen, kurzer Gesprächsstil, Verlauf gespeichert', async () => {
+    const a = await user(app, 'Talk');
+    const call = as(a);
+    const conv = (await call('POST', '/api/assistant/conversations')).body;
+    const sse = async (text: string) => {
+      const r = await ai.inject({ method: 'POST', url: `/api/assistant/conversations/${conv.id}/messages/stream`, payload: { text }, headers: { cookie: a.cookie } });
+      expect(r.headers['content-type']).toContain('text/event-stream');
+      return r.body.split('\n\n').filter(Boolean).map((l: string) => JSON.parse(l.replace(/^data: /, '')));
+    };
+    script.push(() => toolUse('aufgabenliste', {}), () => say('Du hast heute nichts Dringendes. Möchtest du etwas planen?'));
+    const ev = await sse('Was steht heute an?');
+    const deltas = ev.filter((e: any) => e.t === 'delta').map((e: any) => e.text).join('');
+    expect(deltas).toBe('Du hast heute nichts Dringendes. Möchtest du etwas planen?');
+    expect(ev.at(-1)).toMatchObject({ t: 'done', text: deltas });
+    const last = seen.at(-1);
+    expect(JSON.stringify(last.messages[0])).toContain('Gesprächsmodus');
+    const saved = (await call('GET', `/api/assistant/conversations/${conv.id}`)).body;
+    expect(saved.messages.map((m: any) => m.displayText)).toEqual(['Was steht heute an?', deltas]); // Hinweis nicht sichtbar
+    // Fehler der KI kommen als Ereignis, nichts halb gespeichert
+    script.push(() => { throw new Error('kaputt'); });
+    const err = await sse('Noch was?');
+    expect(err.at(-1)).toMatchObject({ t: 'error', error: 'ai_failed' });
+    expect((await call('GET', `/api/assistant/conversations/${conv.id}`)).body.messages).toHaveLength(2);
+    // Fremdes Gespräch: normale 404 vor dem Datenstrom
+    const b = await user(app, 'Fremd');
+    const r = await ai.inject({ method: 'POST', url: `/api/assistant/conversations/${conv.id}/messages/stream`, payload: { text: 'x' }, headers: { cookie: b.cookie } });
+    expect(r.statusCode).toBe(404);
+  });
+
   it('ohne eingerichteten Anbieter bleibt die Assistentin aus, der Rest funktioniert', async () => {
     const a = await user(app, 'OhneKi');
     expect((await a.get('/api/assistant/status')).body.enabled).toBe(false);

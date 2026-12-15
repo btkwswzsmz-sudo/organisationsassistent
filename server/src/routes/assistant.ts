@@ -58,7 +58,8 @@ export async function assistantRoutes(app: FastifyInstance, opts: { provider: Ai
   });
 
   /** Nachricht senden, KI antworten lassen und den Verlauf erst nach Erfolg speichern (nie halb). */
-  async function send(req: FastifyRequest, id: string, modelText: string, displayText: string, title?: string) {
+  async function send(req: FastifyRequest, id: string, modelText: string, displayText: string, title?: string,
+    opts: { onText?: (delta: string) => void; model?: string } = {}) {
     if (!provider) throw new HttpError(503, 'ai_disabled', 'Die Assistentin ist noch nicht eingerichtet. Die App funktioniert ohne sie normal weiter.');
     const conv = await loadConversation(sql, id, req.user.id);
     await assertAiBudget(sql, req.user.id);
@@ -69,7 +70,7 @@ export async function assistantRoutes(app: FastifyInstance, opts: { provider: Ai
 
     let result;
     try {
-      result = await runTurn(app, req, provider, id, history);
+      result = await runTurn(app, req, provider, id, history, opts);
     } catch (err) {
       req.log.error({ err: err instanceof Error ? err.message : String(err) }, 'Assistentin: Anfrage fehlgeschlagen');
       throw new HttpError(502, 'ai_failed', 'Die Assistentin ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.');
@@ -98,6 +99,39 @@ export async function assistantRoutes(app: FastifyInstance, opts: { provider: Ai
     const { id } = idParams.parse(req.params);
     const body = z.object({ text: z.string().trim().min(1).max(8000) }).parse(req.body);
     return send(req, id, body.text, body.text);
+  });
+
+  /**
+   * Gesprächsmodus: wie oben, aber die Antwort kommt Stück für Stück (Server-Sent Events), damit das Gerät
+   * den ersten Satz schon vorlesen kann, während der Rest noch entsteht. Nutzt das schnellere Gesprächsmodell.
+   */
+  app.post('/api/assistant/conversations/:id/messages/stream', async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    const body = z.object({ text: z.string().trim().min(1).max(8000), voice: z.boolean().default(true) }).parse(req.body);
+    if (!provider) throw new HttpError(503, 'ai_disabled', 'Die Assistentin ist noch nicht eingerichtet. Die App funktioniert ohne sie normal weiter.');
+    await loadConversation(sql, id, req.user.id); // Fehler vor dem Start des Streams als normale Antwort
+    const modelText = body.voice
+      ? `${body.text}\n\n(Gesprochen im Gesprächsmodus: antworte kurz und natürlich wie im Gespräch, ohne Aufzählungszeichen oder Formatierung.)`
+      : body.text;
+    reply.hijack();
+    const raw = reply.raw;
+    raw.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform',
+      'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff', connection: 'keep-alive',
+    });
+    const write = (o: unknown) => { if (!raw.writableEnded) raw.write(`data: ${JSON.stringify(o)}\n\n`); };
+    try {
+      const r = await send(req, id, modelText, body.text, undefined, {
+        onText: (d) => write({ t: 'delta', text: d }),
+        model: body.voice ? provider.chatModel : undefined,
+      });
+      write({ t: 'done', ...r });
+    } catch (err) {
+      const e = err instanceof HttpError ? err : new HttpError(500, 'internal', 'Interner Fehler');
+      write({ t: 'error', error: e.code, message: e.message });
+    } finally {
+      raw.end();
+    }
   });
 
   // ---------- Durchsprache der nächsten Tage (Etappe 4) ----------

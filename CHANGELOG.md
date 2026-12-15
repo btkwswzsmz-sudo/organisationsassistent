@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 – 15.12.2026 (Assistentin: freihändiger Gesprächsmodus)
+- Knopf „Gespräch (freihändig)“: die App erkennt selbst, wann du anfängst und aufhörst zu sprechen (Lautstärke,
+  läuft nur auf dem Gerät), schickt den Satz ab, liest die Antwort vor und hört danach wieder zu
+- Beenden per Knopf oder gesprochen („Danke, das war's“, „Ende“, „Stopp“); Tippen während des Vorlesens unterbricht;
+  nach längerer Stille pausiert das Gespräch, das Mikrofon ist nur beim Zuhören an
+- Antworten kommen Stück für Stück (auch beim Schreiben) und werden Satz für Satz vorgelesen, sobald der erste
+  Satz fertig ist, statt auf die ganze Antwort zu warten
+- Im Gesprächsmodus antwortet die Assistentin kurz und ohne Listen; eigenes, schnelleres Modell einstellbar
+  (`AI_MODEL_CHAT`)
+- Caddy: Live-Antworten werden nicht gepuffert oder komprimiert (deploy/Caddyfile)
+
 ## 0.12.1 – 15.12.2026
 - „Löschen“ im E-Mail-Eingang entfernt die Mail auch auf dem Mailserver endgültig, einschließlich Papierkorb
   („Gelöschte Objekte“), Wunsch Norman; Abgleich über UID und Message-ID, damit keine andere Mail getroffen wird;
