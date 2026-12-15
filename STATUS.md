@@ -1,6 +1,6 @@
-# Status (15.12.2026, Version 0.10.0)
+# Status (15.12.2026, Version 0.11.0)
 
-## Implementiert und automatisiert getestet (65 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (66 API-Tests, alle grün)
 
 ## Umbau auf To-do-Liste (Wunsch vom 15.12.2026, 5 Etappen)
 - ✅ Etappe 1: Startseite = To-do-Liste (nur Überschriften, per Ziehen sortierbar, Maus/Finger/Pfeiltasten),
@@ -18,7 +18,8 @@
   größerer Server oder AWS Transcribe Frankfurt (kostet, nur mit Zustimmung).
 - ✅ Etappe 4: KI-Zusammenfassung (mit/ohne Anhänge, gespeichert), Durchsprache 3/7/10/14 Tage mit Themenwahl
   (v0.10.0, mit KI-Attrappe getestet; echte KI wartet auf AWS-Freischaltung)
-- ○ Etappe 5: Kalender (ICS-Abo), danach E-Mail
+- ✅ Etappe 5, Teil 1: Kalender-Abo (ICS), neutral oder mit Titeln (v0.11.0)
+- ○ Etappe 5, Teil 2: E-Mail – braucht Entscheidung (Postfach, Weg: Weiterleiten an eigene Adresse oder IMAP)
 
 ## Etappe 4 (in Arbeit)
 - ✅ Assistentin (Text + Spracheingabe + Vorlesen), Vorschläge nur mit Freigabe, Tagesgrenze. Getestet mit einer

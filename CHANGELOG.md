@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 – 15.12.2026 (Umbau, Etappe 5 Teil 1: Kalender-Abo)
+- Wiedervorlagen und verbindliche Fristen als abonnierbarer Kalender (iPhone, Mac, Outlook, Google), stündlich
+  aktualisiert; Fristen mit Erinnerung 3 Tage und 1 Tag vorher; Tipp auf den Termin öffnet die Aufgabe
+- Standard: neutrale Titel („Rückfrage“, „Frist“), damit Kalenderdienste keine Inhalte sehen; Titel nur auf Wunsch
+- Geheimer Link (nur als Hash gespeichert), jederzeit erneuerbar oder abschaltbar unter „Mehr“
+
 ## 0.10.0 – 15.12.2026 (Umbau, Etappe 4: Zusammenfassung und Durchsprache)
 - KI-Zusammenfassung je Aufgabe auf Knopfdruck, wahlweise mit dem Text der Anhänge; wird gespeichert und nur bei
   Änderungen neu erstellt (kostet beim erneuten Ansehen nichts), Vorlesen mit Gerätestimme; ändert keine Daten

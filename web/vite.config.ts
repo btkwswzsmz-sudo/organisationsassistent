@@ -25,7 +25,7 @@ export default defineConfig({
       },
       workbox: {
         // API-Antworten werden bewusst nicht offline zwischengespeichert (vertrauliche Daten, Konsistenz).
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/kalender\//],
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         globIgnores: ['push-sw.js'],
         // Push-Empfang (neutraler Text) – siehe public/push-sw.js

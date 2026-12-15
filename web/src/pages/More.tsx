@@ -33,6 +33,7 @@ export function MorePage() {
         ))}
       </ul>
       <Appearance />
+      <CalendarFeed />
       <h2 className="section-title">
         <span>Arbeitsbereiche</span>
         <button className="btn small" onClick={() => setCreating(true)}>Neu</button>
@@ -64,7 +65,7 @@ export function MorePage() {
           <button className="btn" onClick={logout}>Abmelden</button>
         </div>
       </div>
-      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.10 · Umbau: Zusammenfassung und Durchsprache</p>
+      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.11 · Umbau: Kalender-Abo</p>
       {creating && <CreateWorkspace onClose={() => setCreating(false)} />}
       {pwDialog && <ChangePassword onClose={() => setPwDialog(false)} />}
       {members && <Members ws={members} onClose={() => setMembers(null)} />}
@@ -518,6 +519,68 @@ function Appearance() {
           <input type="number" inputMode="numeric" min={1} max={500} value={limit} onChange={(e) => setLimit(e.target.value)} style={{ maxWidth: 160 }} />
         </label>
         <button className="btn" onClick={() => save({ openLimit: limit ? Number(limit) : null }, limit ? `Grenze: ${limit} offene Aufgaben` : 'Kein Hinweis mehr')}>Speichern</button>
+      </div>
+    </>
+  );
+}
+
+/** Kalender-Abo (ICS): Wiedervorlagen und Fristen im Kalender von iPhone, Mac, Outlook oder Google. */
+function CalendarFeed() {
+  const { toast } = useApp();
+  const q = useQuery({ queryKey: ['calendar'], queryFn: () => api<{ active: boolean; detailed?: boolean; lastUsedAt?: string | null }>('/api/calendar') });
+  const [link, setLink] = useState<{ url: string; webcal: string } | null>(null);
+  const [detailed, setDetailed] = useState(false);
+  useEffect(() => { if (q.data?.detailed !== undefined) setDetailed(q.data.detailed); }, [q.data?.detailed]);
+  const create = async () => {
+    try {
+      const r = await api<{ url: string; webcal: string }>('/api/calendar', { body: { detailed } });
+      setLink(r);
+      q.refetch();
+    } catch (e) { toast(e instanceof Error ? e.message : 'Fehler'); }
+  };
+  const setDetail = async (v: boolean) => {
+    setDetailed(v);
+    if (q.data?.active) {
+      try { await api('/api/calendar', { method: 'PATCH', body: { detailed: v } }); q.refetch(); } catch (e) { toast(e instanceof Error ? e.message : 'Fehler'); }
+    }
+  };
+  const remove = async () => {
+    await api('/api/calendar/delete', { body: {} });
+    setLink(null);
+    q.refetch();
+    toast('Kalender-Abo abgeschaltet');
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link!.url); toast('Link kopiert'); } catch { toast('Bitte den Link markieren und kopieren'); }
+  };
+  if (!q.data) return null;
+  return (
+    <>
+      <h2>Kalender</h2>
+      <div className="card">
+        <p>Deine Wiedervorlagen und verbindlichen Fristen erscheinen als eigener Kalender auf iPhone und Mac (auch Outlook oder Google). Er aktualisiert sich etwa stündlich und ist nur zum Ansehen.</p>
+        <label className="checkline">
+          <input type="checkbox" checked={detailed} onChange={(e) => setDetail(e.target.checked)} />
+          Titel der Aufgaben im Kalender zeigen
+        </label>
+        {detailed
+          ? <div className="alert warn">Mit Titeln sieht auch dein Kalenderdienst (z. B. iCloud oder Google) die Überschriften. Diese Dienste speichern unter Umständen außerhalb der EU.</div>
+          : <p className="muted" style={{ fontSize: '0.88rem' }}>Ohne Titel steht im Kalender nur „Rückfrage“, „E-Mail“ oder „Frist“. Ein Tipp darauf öffnet die Aufgabe in der App.</p>}
+        {link ? (
+          <div className="stack">
+            <a className="btn primary" href={link.webcal}>Auf diesem Gerät abonnieren</a>
+            <label className="field">Link für andere Geräte (geheim halten)
+              <input readOnly value={link.url} onFocus={(e) => e.target.select()} />
+            </label>
+            <button className="btn small" onClick={copy}>Link kopieren</button>
+          </div>
+        ) : q.data.active ? (
+          <p className="muted">Abo ist eingerichtet{q.data.lastUsedAt ? `, zuletzt abgerufen ${formatFull(q.data.lastUsedAt)}` : ', noch nicht abgerufen'}. Aus Sicherheitsgründen wird der Link nur einmal angezeigt.</p>
+        ) : null}
+        <div className="wrap" style={{ marginTop: 10 }}>
+          <button className={'btn' + (q.data.active ? '' : ' primary')} onClick={create}>{q.data.active ? 'Neuen Link erzeugen (alter wird ungültig)' : 'Kalender-Abo einrichten'}</button>
+          {q.data.active && <button className="btn danger" onClick={remove}>Abo abschalten</button>}
+        </div>
       </div>
     </>
   );

@@ -174,7 +174,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx`UPDATE tasks SET assignee_user_id = NULL WHERE assignee_user_id = ${uid}`;
       await tx`UPDATE cases SET responsible_user_id = NULL WHERE responsible_user_id = ${uid}`;
       await tx`DELETE FROM case_summaries WHERE created_by = ${uid}`;
-      for (const table of ['sessions', 'passkeys', 'push_subscriptions', 'notifications', 'planning_sessions', 'user_settings', 'webauthn_challenges', 'assistant_conversations', 'assistant_proposals', 'ai_usage']) {
+      for (const table of ['sessions', 'passkeys', 'push_subscriptions', 'notifications', 'planning_sessions', 'user_settings', 'webauthn_challenges', 'assistant_conversations', 'assistant_proposals', 'ai_usage', 'calendar_feeds']) {
         await tx`DELETE FROM ${tx(table)} WHERE user_id = ${uid}`;
       }
       // Personendaten entfernen; die leere Hülle bleibt, damit Einträge in geteilten Bereichen gültig bleiben.

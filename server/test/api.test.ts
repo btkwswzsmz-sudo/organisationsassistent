@@ -1250,3 +1250,42 @@ describe('Überblick und Farbwelten (Umbau Etappe 3)', () => {
     expect((await a.patch('/api/settings', { openLimit: null })).body.openLimit).toBeNull();
   });
 });
+
+describe('Kalender-Abo (Umbau Etappe 5)', () => {
+  it('liefert Wiedervorlagen und Fristen als ICS, neutral oder ausführlich; Link erneuerbar', async () => {
+    const a = await user(app, 'Kal');
+    const w = a.workspaces.privat;
+    const c = (await a.post('/api/cases', { workspaceId: w, title: 'Scheidung Anwalt; geheim', followUpAt: days(2), followUpKind: 'rueckfrage', followUpNote: 'Kanzlei, anrufen' })).body;
+    await a.post('/api/tasks', { workspaceId: w, caseId: c.id, title: 'Widerspruch einlegen', dueAt: days(9), isHardDeadline: true, deadlineKind: 'rechtlich' });
+    expect((await a.get('/api/calendar')).body.active).toBe(false);
+    const r = (await a.post('/api/calendar', {})).body;
+    expect(r.webcal).toMatch(/^webcal:\/\/.+\/kalender\/[A-Za-z0-9_-]+\.ics$/);
+    const path = new URL(r.url).pathname;
+    const feed = await app.inject({ method: 'GET', url: path });
+    expect(feed.statusCode).toBe(200);
+    expect(feed.headers['content-type']).toContain('text/calendar');
+    const body = feed.body;
+    expect(body).toContain('BEGIN:VCALENDAR');
+    expect(body.match(/BEGIN:VEVENT/g)).toHaveLength(2);
+    expect(body).toContain('SUMMARY:Rückfrage (Organisationsassistent)');
+    expect(body).toContain('SUMMARY:Frist (Organisationsassistent)');
+    expect(body).toContain('TRIGGER:-P3D');
+    expect(body).not.toContain('Scheidung'); // neutral: keine Inhalte
+    expect(body.split('\r\n').every((l: string) => Buffer.byteLength(l) <= 75)).toBe(true);
+
+    await a.patch('/api/calendar', { detailed: true });
+    const detailed = (await app.inject({ method: 'GET', url: path })).body.replace(/\r\n /g, '');
+    expect(detailed).toContain('SUMMARY:Rückfrage: Scheidung Anwalt\; geheim');
+    expect(detailed).toContain('Kanzlei\\, anrufen');
+
+    // anderer Person: nichts; neuer Link macht alten ungültig; Abschalten
+    const b = await user(app, 'Kal2');
+    const rb = (await b.post('/api/calendar', {})).body;
+    expect((await app.inject({ method: 'GET', url: new URL(rb.url).pathname })).body).not.toContain('VEVENT');
+    const r2 = (await a.post('/api/calendar', {})).body;
+    expect((await app.inject({ method: 'GET', url: path })).statusCode).toBe(404);
+    await a.post('/api/calendar/delete', {});
+    expect((await app.inject({ method: 'GET', url: new URL(r2.url).pathname })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/kalender/kurz.ics' })).statusCode).toBe(400);
+  });
+});
