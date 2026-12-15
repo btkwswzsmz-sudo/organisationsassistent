@@ -1,6 +1,6 @@
-# Status (15.12.2026, Version 0.9.0)
+# Status (15.12.2026, Version 0.10.0)
 
-## Implementiert und automatisiert getestet (63 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (65 API-Tests, alle grün)
 
 ## Umbau auf To-do-Liste (Wunsch vom 15.12.2026, 5 Etappen)
 - ✅ Etappe 1: Startseite = To-do-Liste (nur Überschriften, per Ziehen sortierbar, Maus/Finger/Pfeiltasten),
@@ -16,7 +16,8 @@
 - ✅ Spracherkennung beschleunigt (kostenlos): AVX2-Build, Modell bleibt geladen, Vorladen bei Aufnahmestart.
   Wirkung wird beim Einspielen mit `deploy/bench-speech.sh` vorher/nachher gemessen. Falls nicht schnell genug:
   größerer Server oder AWS Transcribe Frankfurt (kostet, nur mit Zustimmung).
-- ○ Etappe 4: KI-Zusammenfassung (mit/ohne Anhänge), Assistentin-Gespräch für 3/7/10/14 Tage mit Themenwahl
+- ✅ Etappe 4: KI-Zusammenfassung (mit/ohne Anhänge, gespeichert), Durchsprache 3/7/10/14 Tage mit Themenwahl
+  (v0.10.0, mit KI-Attrappe getestet; echte KI wartet auf AWS-Freischaltung)
 - ○ Etappe 5: Kalender (ICS-Abo), danach E-Mail
 
 ## Etappe 4 (in Arbeit)

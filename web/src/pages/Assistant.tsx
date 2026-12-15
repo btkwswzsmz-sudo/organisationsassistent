@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { useApp } from '../context';
@@ -39,13 +39,15 @@ export function AssistantPage() {
       {!status.data?.enabled ? (
         <div className="card">
           <p><span className="badge info">Noch nicht eingerichtet</span></p>
-          <p>Hier sprichst oder schreibst du mit deiner Assistentin. Sie kennt deine Vorgänge, Aufgaben und Fristen, macht Vorschläge und ändert erst etwas, wenn du es freigibst.</p>
+          <p>Hier sprichst oder schreibst du mit deiner Assistentin. Sie kennt deine Aufgaben, Wiedervorlagen und Fristen, geht mit dir die nächsten Tage durch, macht Vorschläge und ändert erst etwas, wenn du es freigibst.</p>
           <p className="muted">Sie wird aktiv, sobald der KI-Anbieter mit Verarbeitung in der EU eingerichtet ist. Bis dahin funktioniert alles andere wie gewohnt.</p>
         </div>
       ) : (
         <>
           <p className="muted">Sie liest deine Daten nur, um zu helfen, und schlägt Änderungen vor – du entscheidest. Antwort per {status.data.provider}.</p>
-          <button className="btn primary" onClick={start}>Neues Gespräch</button>
+          <ReviewStarter />
+          <h2>Freies Gespräch</h2>
+          <button className="btn" onClick={start}>Neues Gespräch</button>
           {(list.data?.length ?? 0) > 0 && (
             <>
               <h2>Bisherige Gespräche</h2>
@@ -77,6 +79,12 @@ export function ConversationPage() {
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [q.data?.messages.length, pending]);
   useEffect(() => () => stopSpeaking(), []);
+  // Nach dem Start einer Durchsprache die erste Antwort gleich vorlesen
+  const location = useLocation();
+  useEffect(() => {
+    const first = (location.state as { speak?: string } | null)?.speak;
+    if (first && speakOn) speak(first);
+  }, []);
 
   const send = async (raw?: string) => {
     const msg = (raw ?? text).trim();
@@ -212,5 +220,67 @@ function VoiceSettings() {
         )}
       </div>
     </>
+  );
+}
+
+interface Topic { id: string; title: string; followUpAt: string | null; followUpKind: string | null; followUpNote: string; nextDeadlineAt: string | null; reason: 'ueberfaellig' | 'wiedervorlage' | 'frist' | 'ohne' }
+const reasonLabel = { ueberfaellig: 'überfällig', wiedervorlage: 'Wiedervorlage', frist: 'Frist', ohne: 'ohne Wiedervorlage' } as const;
+
+/** Durchsprache: Zeitraum wählen (3/7/10/14 Tage), Themen ankreuzen, dann führt die Assistentin durch – per Sprache. */
+function ReviewStarter() {
+  const [days, setDays] = useState(7);
+  const topics = useQuery({ queryKey: ['review-topics', days], queryFn: () => api<Topic[]>(`/api/assistant/review-topics?days=${days}`) });
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (topics.data) setPicked(new Set(topics.data.filter((t) => t.reason !== 'ohne').map((t) => t.id)));
+  }, [topics.data]);
+  const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<{ conversationId: string; text: string }>('/api/assistant/review', { body: { days, caseIds: [...picked] } });
+      navigate(`/assistent/${r.conversationId}`, { state: { speak: r.text } });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Fehler');
+      setBusy(false);
+    }
+  };
+  const list = topics.data ?? [];
+  return (
+    <section className="card" aria-label="Durchsprache">
+      <h2 style={{ marginTop: 0 }}>Die nächsten Tage durchsprechen</h2>
+      <p className="muted">Wähle den Zeitraum und die Themen. Die Assistentin geht sie nacheinander mit dir durch, du antwortest per Sprache oder Text. Einträge und Wiedervorlagen schlägt sie vor, du gibst frei.</p>
+      <div className="tabs" role="group" aria-label="Zeitraum">
+        {[3, 7, 10, 14].map((d) => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{d} Tage</button>)}
+      </div>
+      {topics.isLoading && <p className="muted">Lädt …</p>}
+      {list.length === 0 && !topics.isLoading && <p className="empty">In diesem Zeitraum steht nichts an.</p>}
+      <ul className="list">
+        {list.map((t) => (
+          <li key={t.id}>
+            <label className="checkline topic-line">
+              <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} />
+              <span className="grow">{t.title}
+                <span className="meta"> {t.followUpAt && <span className={t.reason === 'ueberfaellig' ? 'overdue' : ''}>{formatFull(t.followUpAt)}</span>}
+                  {t.nextDeadlineAt && <span className="badge deadline">Frist {formatFull(t.nextDeadlineAt)}</span>}
+                  {t.reason === 'ohne' && <span className="badge">{reasonLabel.ohne}</span>}</span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {error && <div className="alert error" role="alert">{error}</div>}
+      <div className="wrap" style={{ marginTop: 8 }}>
+        <button className="btn primary" disabled={!picked.size || busy} onClick={start}>
+          {busy ? 'Assistentin bereitet vor …' : `Durchsprache starten (${picked.size} ${picked.size === 1 ? 'Thema' : 'Themen'})`}
+        </button>
+        {list.length > 0 && <button className="btn small" onClick={() => setPicked(picked.size === list.length ? new Set() : new Set(list.map((t) => t.id)))}>
+          {picked.size === list.length ? 'Keins' : 'Alle'} auswählen</button>}
+      </div>
+    </section>
   );
 }

@@ -10,6 +10,7 @@ import { HistoryList } from '../components/HistoryList';
 import { MicButton } from '../components/MicButton';
 import { IconBack, IconFile, IconUpload } from '../icons';
 import { FollowUpFields } from './Todos';
+import { speak, speechOutputSupported, stopSpeaking } from '../voice';
 
 interface Entry { id: string; kind: string; body: string; createdAt: string; author: string; taskId: string | null; taskTitle: string | null }
 interface TodoDetail {
@@ -78,6 +79,8 @@ export function TodoDetailPage() {
 
       {open && <FollowUpCard c={c} canEdit={canEdit} />}
 
+      <SummaryCard caseId={c.id} hasAttachments={c.documents.length > 0} />
+
       <div className="tabs" role="group" aria-label="Ansicht" style={{ marginTop: 18 }}>
         <button aria-pressed={tab === 'verlauf'} onClick={() => setTab('verlauf')}>Dokumentation ({c.notes.length})</button>
         <button aria-pressed={tab === 'anhaenge'} onClick={() => setTab('anhaenge')}>Alle Anhänge ({c.documents.length})</button>
@@ -130,8 +133,8 @@ function TitleEditor({ c, canEdit }: { c: TodoDetail; canEdit: boolean }) {
   return (
     <h1 style={{ margin: '0 0 4px' }}>
       <label><span className="sr-only">Überschrift</span>
-        <input className="title-input" value={v} maxLength={300} onChange={(e) => setV(e.target.value)} onBlur={save}
-          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        <textarea className="title-input" rows={1} value={v} maxLength={300} onChange={(e) => setV(e.target.value.replace(/\n/g, ' '))} onBlur={save}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }} />
       </label>
     </h1>
   );
@@ -286,3 +289,67 @@ function Timeline({ notes, docs }: { notes: Entry[]; docs: Doc[] }) {
   );
 }
 
+
+interface Summary { id: string; withAttachments: boolean; text: string; createdAt: string; createdByName: string; outdated: boolean }
+
+/** KI-Zusammenfassung (Etappe 4): auf Knopfdruck, mit oder ohne Anhänge; gespeichert, neu nur bei Änderungen. */
+function SummaryCard({ caseId, hasAttachments }: { caseId: string; hasAttachments: boolean }) {
+  const [withAtt, setWithAtt] = useState(false);
+  const q = useQuery({
+    queryKey: ['summary', caseId, withAtt],
+    queryFn: () => api<{ enabled: boolean; summary: Summary | null }>(`/api/cases/${caseId}/summary?withAttachments=${withAtt}`),
+  });
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => () => stopSpeaking(), []);
+  if (!q.data?.enabled) return null;
+  const s = q.data.summary;
+  const make = async (force: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/cases/${caseId}/summary`, { body: { withAttachments: withAtt, force } });
+      await qc.invalidateQueries({ queryKey: ['summary', caseId] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Fehler');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card summary-card" aria-label="Zusammenfassung">
+      <div className="row" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <strong className="grow">Zusammenfassung</strong>
+        {hasAttachments && (
+          <div className="tabs" role="group" aria-label="Umfang" style={{ marginBottom: 0 }}>
+            <button aria-pressed={!withAtt} onClick={() => setWithAtt(false)}>ohne Anhänge</button>
+            <button aria-pressed={withAtt} onClick={() => setWithAtt(true)}>mit Anhängen</button>
+          </div>
+        )}
+      </div>
+      {error && <div className="alert error" role="alert" style={{ marginTop: 8 }}>{error}</div>}
+      {s ? (
+        <>
+          <p className="summary-text" style={{ marginTop: 8 }}>{s.text}</p>
+          <div className="meta">
+            <span>Stand {formatFull(s.createdAt)}{s.withAttachments ? ', mit Anhängen' : ''}</span>
+            {s.outdated && <span className="badge warn">seitdem geändert</span>}
+          </div>
+          <div className="wrap" style={{ marginTop: 8 }}>
+            {s.outdated && <button className="btn small primary" disabled={busy} onClick={() => make(false)}>{busy ? 'Fasst zusammen …' : 'Aktualisieren'}</button>}
+            {speechOutputSupported() && <button className="btn small" onClick={() => speak(s.text)}>Vorlesen</button>}
+            {!s.outdated && <button className="btn small" disabled={busy} onClick={() => make(true)}>{busy ? 'Fasst zusammen …' : 'Neu erstellen'}</button>}
+          </div>
+        </>
+      ) : (
+        <div className="wrap" style={{ marginTop: 8 }}>
+          <button className="btn small" disabled={busy} onClick={() => make(false)}>
+            {busy ? 'Fasst zusammen …' : withAtt ? 'Mit Anhängen zusammenfassen' : 'Zusammenfassen'}
+          </button>
+          <span className="muted" style={{ fontSize: '0.85rem' }}>{withAtt ? 'Liest auch den Text der Anhänge (dauert länger, kostet etwas mehr).' : 'Fasst Einträge, Wiedervorlage und Fristen zusammen.'}</span>
+        </div>
+      )}
+    </section>
+  );
+}

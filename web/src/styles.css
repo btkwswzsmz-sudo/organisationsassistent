@@ -220,7 +220,7 @@ a.plainlink:hover { text-decoration: underline; }
 .todo-link { flex: 1; min-width: 0; padding: 12px 14px 12px 2px; text-decoration: none; color: var(--text); display: flex; flex-direction: column; gap: 2px; min-height: 52px; justify-content: center; }
 .todo-title { font-weight: 600; overflow-wrap: anywhere; }
 .small-note { font-size: 0.85rem; margin-top: 14px; }
-.title-input { font-size: 1.5rem; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 4px 6px; margin: 0 0 0 -6px; }
+.title-input { field-sizing: content; min-height: 0; resize: none; width: 100%; line-height: 1.25; font-size: 1.5rem; font-weight: 700; border: 1px solid transparent; background: transparent; padding: 4px 6px; margin: 0 0 0 -6px; }
 .title-input:hover, .title-input:focus { border-color: var(--border); background: var(--surface); }
 .summary-btn { cursor: pointer; min-height: var(--touch); display: flex; align-items: center; font-weight: 600; color: var(--accent); }
 .timeline { margin-top: 12px; }
@@ -294,3 +294,7 @@ table.data th, table.data td { text-align: right; padding: 4px 6px; border-botto
 table.data th:first-child, table.data td:first-child { text-align: left; }
 .limit-line { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--warn); pointer-events: none; }
 .limit-line span { position: absolute; left: 0; top: -20px; font-size: 0.75rem; color: var(--warn); background: var(--bg); padding: 0 4px; }
+.topic-line { align-items: flex-start; padding: 6px 0; border-bottom: 1px solid var(--border); font-weight: 500; }
+.topic-line .meta { display: inline-flex; margin-left: 4px; }
+.summary-card .summary-text { white-space: pre-wrap; }
+@media (max-width: 600px) { .title-input { font-size: 1.3rem; } }

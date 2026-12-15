@@ -64,7 +64,7 @@ export function MorePage() {
           <button className="btn" onClick={logout}>Abmelden</button>
         </div>
       </div>
-      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.9 · Umbau: Überblick und Farbwelten</p>
+      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.10 · Umbau: Zusammenfassung und Durchsprache</p>
       {creating && <CreateWorkspace onClose={() => setCreating(false)} />}
       {pwDialog && <ChangePassword onClose={() => setPwDialog(false)} />}
       {members && <Members ws={members} onClose={() => setMembers(null)} />}

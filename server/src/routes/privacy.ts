@@ -132,6 +132,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       vorgaenge: strip(await inWs('cases')),
       aufgaben: strip(await inWs('tasks')),
       notizen: strip(await inWs('notes')),
+      zusammenfassungen: await inWs('case_summaries'),
       ansprechpartner: strip(await inWs('contacts')),
       eingangskorb: await inWs('inbox_items'),
       dokumente: strip(await sql`SELECT id, workspace_id, case_id, task_id, name, category, mime_type, size_bytes, scan_status,
@@ -172,6 +173,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx`DELETE FROM memberships WHERE user_id = ${uid}`;
       await tx`UPDATE tasks SET assignee_user_id = NULL WHERE assignee_user_id = ${uid}`;
       await tx`UPDATE cases SET responsible_user_id = NULL WHERE responsible_user_id = ${uid}`;
+      await tx`DELETE FROM case_summaries WHERE created_by = ${uid}`;
       for (const table of ['sessions', 'passkeys', 'push_subscriptions', 'notifications', 'planning_sessions', 'user_settings', 'webauthn_challenges', 'assistant_conversations', 'assistant_proposals', 'ai_usage']) {
         await tx`DELETE FROM ${tx(table)} WHERE user_id = ${uid}`;
       }

@@ -13,6 +13,7 @@ import { config } from './config.js';
 import { authRoutes } from './routes/auth.js';
 import { workspaceRoutes } from './routes/workspaces.js';
 import { todoRoutes } from './routes/todos.js';
+import { summaryRoutes } from './routes/summary.js';
 import { caseRoutes } from './routes/cases.js';
 import { taskRoutes } from './routes/tasks.js';
 import { contactRoutes } from './routes/contacts.js';
@@ -143,6 +144,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(planningRoutes);
   await app.register(pushRoutes, { sender: opts.pushSender });
   await app.register(assistantRoutes, { provider: opts.aiProvider ?? null });
+  await app.register(summaryRoutes, { provider: opts.aiProvider ?? null });
   await app.register(privacyRoutes);
   await app.register(passkeyRoutes, { rateLimit: opts.authRateLimit ?? 10 });
 

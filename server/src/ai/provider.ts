@@ -7,7 +7,9 @@ import type Anthropic from '@anthropic-ai/sdk';
 export interface AiProvider {
   name: string;
   model: string;
-  create(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>): Promise<Anthropic.Message>;
+  /** Modell für Zusammenfassungen (AI_MODEL_SUMMARY, sonst wie model) – lässt sich günstiger wählen. */
+  summaryModel?: string;
+  create(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>, opts?: { model?: string }): Promise<Anthropic.Message>;
 }
 
 /**
@@ -26,6 +28,7 @@ export async function providerFromEnv(env = process.env): Promise<AiProvider | n
   return {
     name: `Claude (Amazon Bedrock, ${region})`,
     model,
-    create: (params) => client.messages.create({ ...params, model }),
+    summaryModel: env.AI_MODEL_SUMMARY ?? model,
+    create: (params, opts) => client.messages.create({ ...params, model: opts?.model ?? model }),
   };
 }

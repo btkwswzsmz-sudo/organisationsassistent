@@ -934,6 +934,84 @@ describe('Assistentin (Etappe 4, mit Attrappe statt echter KI)', () => {
   });
   afterAll(async () => { await ai.close(); });
 
+  it('Zusammenfassung: mit/ohne Anhänge, gespeichert und nur bei Änderungen neu (Kosten)', async () => {
+    const a = await user(app, 'Summa');
+    const call = as(a);
+    const ws = a.workspaces.privat;
+    const c = (await a.post('/api/cases', { workspaceId: ws, title: 'Hausratversicherung' })).body;
+    await a.post(`/api/cases/${c.id}/notes`, { body: 'Schaden gemeldet, Fotos geschickt' });
+    const m = multipart({ workspaceId: ws, caseId: c.id }, [{ name: 'brief.txt', data: Buffer.from('Die Versicherung zahlt 480 Euro bis zum 20. Januar.') }]);
+    expect((await ai.inject({ method: 'POST', url: '/api/documents', headers: { cookie: a.cookie, ...m.headers }, payload: m.payload })).statusCode).toBe(201);
+
+    script.push(() => say('Stand: Schaden gemeldet, Antwort steht aus.'));
+    const s1 = await call('POST', `/api/cases/${c.id}/summary`, { withAttachments: false });
+    expect(s1.status).toBe(201);
+    expect(s1.body.summary.text).toContain('Schaden gemeldet');
+    const sent1 = JSON.stringify(seen.at(-1).messages);
+    expect(sent1).toContain('Fotos geschickt');
+    expect(sent1).not.toContain('480 Euro'); // ohne Anhänge: Inhalt der Anhänge nicht geschickt
+    expect(seen.at(-1).tools).toBeUndefined();
+
+    // erneut: gespeicherte Fassung, kein neuer KI-Aufruf
+    const calls = seen.length;
+    const again = await call('POST', `/api/cases/${c.id}/summary`, { withAttachments: false });
+    expect(again.body.reused).toBe(true);
+    expect(seen.length).toBe(calls);
+
+    script.push(() => say('Die Versicherung zahlt 480 Euro bis 20. Januar.'));
+    const s2 = await call('POST', `/api/cases/${c.id}/summary`, { withAttachments: true });
+    expect(JSON.stringify(seen.at(-1).messages)).toContain('480 Euro');
+    expect(s2.body.summary.withAttachments).toBe(true);
+
+    // neuer Eintrag → als veraltet markiert
+    await new Promise((r) => setTimeout(r, 20));
+    await a.post(`/api/cases/${c.id}/notes`, { body: 'Geld ist da' });
+    expect((await call('GET', `/api/cases/${c.id}/summary?withAttachments=false`)).body.summary.outdated).toBe(true);
+    // Zusammenfassen ändert nichts an der Aufgabe
+    expect((await a.get(`/api/cases/${c.id}`)).body.version).toBe(c.version);
+    const b = await user(app, 'SummaFremd');
+    expect((await as(b)('POST', `/api/cases/${c.id}/summary`, {})).status).toBe(404);
+  });
+
+  it('Durchsprache der nächsten Tage: Themenwahl, Wiedervorlage-Vorschlag erst nach Freigabe', async () => {
+    const a = await user(app, 'Sekr');
+    const call = as(a);
+    const ws = a.workspaces.privat;
+    const near = (await a.post('/api/cases', { workspaceId: ws, title: 'Angebot Dach', followUpAt: days(2), followUpKind: 'email' })).body;
+    const far = (await a.post('/api/cases', { workspaceId: ws, title: 'Urlaub planen', followUpAt: days(12) })).body;
+    const t3 = (await call('GET', '/api/assistant/review-topics?days=3')).body.map((t: any) => t.title);
+    expect(t3).toContain('Angebot Dach');
+    expect(t3).not.toContain('Urlaub planen');
+    expect((await call('GET', '/api/assistant/review-topics?days=14')).body.map((t: any) => t.title)).toContain('Urlaub planen');
+    expect((await call('GET', '/api/assistant/review-topics?days=5')).status).toBe(400);
+
+    script.push(
+      (msgs) => {
+        const first = msgs[0].content[0].text;
+        expect(first).toContain('Angebot Dach');
+        expect(first).toContain(near.id);
+        expect(first).not.toContain('Urlaub planen');
+        return say('Fangen wir an: Beim Angebot fürs Dach steht übermorgen eine E-Mail an. Gibt es Neues?');
+      },
+    );
+    const r = await call('POST', '/api/assistant/review', { days: 3, caseIds: [near.id] });
+    expect(r.status).toBe(201);
+    expect(r.body.text).toContain('Dach');
+    script.push(
+      () => toolUse('vorschlag_wiedervorlage_aufgabe', { vorgang_id: near.id, wiedervorlage_am: days(5), art: 'rueckfrage', notiz: 'Dachdecker anrufen', begruendung: 'Noch keine Antwort' }),
+      () => say('Ich habe eine Rückfrage in fünf Tagen vorgeschlagen.'),
+    );
+    const r2 = await call('POST', `/api/assistant/conversations/${r.body.conversationId}/messages`, { text: 'Noch keine Antwort bekommen.' });
+    expect(r2.body.proposals[0].summary).toContain('Rückfrage für „Angebot Dach“');
+    expect((await a.get(`/api/cases/${near.id}`)).body.followUpKind).toBe('email'); // unverändert bis zur Freigabe
+    await call('POST', `/api/assistant/proposals/${r2.body.proposals[0].id}/approve`);
+    const after = (await a.get(`/api/cases/${near.id}`)).body;
+    expect(after).toMatchObject({ followUpKind: 'rueckfrage', followUpNote: 'Dachdecker anrufen' });
+    const h = (await a.get(`/api/cases/${near.id}/history`)).body;
+    expect(h.find((e: any) => e.action === 'update' && e.origin === 'ki')).toBeTruthy();
+    void far;
+  });
+
   it('ohne eingerichteten Anbieter bleibt die Assistentin aus, der Rest funktioniert', async () => {
     const a = await user(app, 'OhneKi');
     expect((await a.get('/api/assistant/status')).body.enabled).toBe(false);

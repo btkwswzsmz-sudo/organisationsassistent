@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0 – 15.12.2026 (Umbau, Etappe 4: Zusammenfassung und Durchsprache)
+- KI-Zusammenfassung je Aufgabe auf Knopfdruck, wahlweise mit dem Text der Anhänge; wird gespeichert und nur bei
+  Änderungen neu erstellt (kostet beim erneuten Ansehen nichts), Vorlesen mit Gerätestimme; ändert keine Daten
+- Durchsprache mit der Assistentin für die nächsten 3, 7, 10 oder 14 Tage: Themen ankreuzen, sie geht sie
+  nacheinander durch, Antworten per Sprache; Einträge und Wiedervorlagen (mit Art) nur als Vorschlag mit Freigabe
+- Assistentin kennt die neue Aufgabenliste (Wiedervorlage mit Art, Dokumentation); eigenes Modell für
+  Zusammenfassungen einstellbar (`AI_MODEL_SUMMARY`), Tagesgrenze gilt für alles
+
 ## 0.9.0 – 15.12.2026 (Umbau, Etappe 3: Überblick und Farbwelten; schnellere Spracherkennung)
 - Neue Seite „Überblick“: offene Aufgaben, fällige Wiedervorlagen, heute dran, ohne Wiedervorlage, Fristen in
   14 Tagen, erledigt diese Woche und Vorwoche, Verlauf über 8 Wochen (auch als Tabelle), lange Unberührtes
