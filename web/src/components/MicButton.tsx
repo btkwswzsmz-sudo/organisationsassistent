@@ -25,6 +25,8 @@ export function MicButton({ onText }: { onText: (text: string) => void }) {
 
   const start = async () => {
     setError(null);
+    // Modell auf dem Server schon laden, während gesprochen wird (Ergebnis kommt dann schneller)
+    fetch('/api/speech/warmup', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const chunks: Blob[] = [];

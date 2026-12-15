@@ -18,6 +18,9 @@ export interface UserSettings {
   pushEnabled: boolean;
   holidayRegion: string;
   onboardingDone: boolean;
+  theme: string;
+  themeBackground: boolean;
+  openLimit: number | null;
 }
 
 export async function getSettings(sql: Sql, userId: string): Promise<UserSettings> {
@@ -25,7 +28,8 @@ export async function getSettings(sql: Sql, userId: string): Promise<UserSetting
     INSERT INTO user_settings (user_id) VALUES (${userId})
     ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
     RETURNING followup_days, planning_weekday, planning_time, daily_capacity, quiet_start, quiet_end,
-      reminder_repeat_hours, reminder_max_repeats, push_enabled, holiday_region, onboarding_done`;
+      reminder_repeat_hours, reminder_max_repeats, push_enabled, holiday_region, onboarding_done,
+      theme, theme_background, open_limit`;
   return s;
 }
 
@@ -51,6 +55,9 @@ export async function settingsRoutes(app: FastifyInstance) {
         pushEnabled: z.boolean().optional(),
         holidayRegion: z.enum(Object.keys(REGIONS) as [string, ...string[]]).optional(),
         onboardingDone: z.boolean().optional(),
+        theme: z.enum(['klar', 'morgenrot', 'wald', 'ozean', 'lavendel', 'sonne', 'nacht']).optional(),
+        themeBackground: z.boolean().optional(),
+        openLimit: z.number().int().min(1).max(500).nullable().optional(),
         timeZone: z.string().max(64).refine((tz) => {
           try { new Intl.DateTimeFormat('de-DE', { timeZone: tz }); return true; } catch { return false; }
         }, 'Unbekannte Zeitzone').optional(),

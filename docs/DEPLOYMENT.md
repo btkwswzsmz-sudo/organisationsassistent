@@ -57,6 +57,9 @@ die App (Anzeige unter „Mehr“ → Datensicherung, Warnung bei Fehlschlag).
 Das Image enthält whisper.cpp (v1.9.6) und ffmpeg. Einmalig `sudo deploy/setup-speech.sh` ausführen:
 lädt das Modell `ggml-small-q5_1.bin` (ca. 190 MB, gute deutsche Erkennung, passt auf CPX12) nach
 `deploy/models/`, trägt `WHISPER_MODEL`, `WHISPER_LANG=de` und `WHISPER_THREADS` in `.env` ein und startet neu.
+Ab 0.9.0 wird whisper.cpp mit AVX2/FMA gebaut und das Modell bleibt in einem lokalen `whisper-server`
+(nur 127.0.0.1 im Container) geladen; er startet beim Beginn einer Aufnahme und beendet sich nach
+`WHISPER_IDLE_MINUTES` (Standard 30). Abschalten mit `WHISPER_SERVER_CMD=off`. Messen: `deploy/bench-speech.sh`.
 Audio wird nur kurz im Container verarbeitet und sofort gelöscht. Schnelleres, ungenaueres Modell:
 `deploy/setup-speech.sh base`.
 

@@ -4,6 +4,7 @@ import { loadScoped, memberWorkspaceIds } from '../access.js';
 import { HttpError } from '../errors.js';
 import { recordChange } from '../history.js';
 import { idParams, uuid } from './util.js';
+import { getSettings } from './settings.js';
 
 /**
  * To-do-Liste (Startseite): Jeder Vorgang erscheint als eine Zeile mit Überschrift und Wiedervorlage.
@@ -73,5 +74,50 @@ export async function todoRoutes(app: FastifyInstance) {
       });
       return { id, sortKey: key };
     });
+  });
+
+  // Überblick: Anzahl offener Aufgaben, Fälliges, Verlauf der letzten Wochen (Überwachung, Etappe 3)
+  app.get('/api/todos/overview', async (req) => {
+    const q = z.object({ workspaceId: uuid.optional() }).parse(req.query);
+    const ws = await memberWorkspaceIds(sql, req.user.id, q.workspaceId);
+    const tz = req.user.timeZone;
+    const settings = await getSettings(sql, req.user.id);
+    const [k] = await sql<Array<Record<string, number>>>`
+      WITH c AS (SELECT * FROM cases WHERE workspace_id = ANY(${ws}::uuid[])),
+      o AS (SELECT * FROM c WHERE status IN ('aktiv', 'ruhend'))
+      SELECT
+        (SELECT count(*)::int FROM o) AS open,
+        (SELECT count(*)::int FROM o WHERE follow_up_at < now()) AS overdue,
+        (SELECT count(*)::int FROM o WHERE (follow_up_at AT TIME ZONE ${tz})::date = (now() AT TIME ZONE ${tz})::date) AS due_today,
+        (SELECT count(*)::int FROM o WHERE follow_up_at IS NULL) AS without_follow_up,
+        (SELECT count(*)::int FROM o WHERE updated_at < now() - interval '14 days') AS idle,
+        (SELECT count(DISTINCT t.case_id)::int FROM tasks t JOIN o ON o.id = t.case_id
+          WHERE t.is_hard_deadline AND t.status NOT IN ('erledigt', 'nicht_erforderlich')
+            AND t.due_at < now() + interval '14 days') AS deadline_soon,
+        (SELECT count(*)::int FROM c WHERE status IN ('abgeschlossen', 'archiviert')
+          AND closed_at >= date_trunc('week', now() AT TIME ZONE ${tz}) AT TIME ZONE ${tz}) AS done_this_week,
+        (SELECT count(*)::int FROM c WHERE status IN ('abgeschlossen', 'archiviert')
+          AND closed_at >= (date_trunc('week', now() AT TIME ZONE ${tz}) - interval '7 days') AT TIME ZONE ${tz}
+          AND closed_at < date_trunc('week', now() AT TIME ZONE ${tz}) AT TIME ZONE ${tz}) AS done_last_week`;
+    // Wochenverlauf (8 Wochen, Montag bis Sonntag in der Zeitzone der Person)
+    const weeks = await sql<Array<{ weekStart: string; created: number; done: number; openAtEnd: number }>>`
+      WITH w AS (
+        SELECT (date_trunc('week', now() AT TIME ZONE ${tz}) - make_interval(weeks => g)) AS ws
+        FROM generate_series(7, 0, -1) g
+      )
+      SELECT to_char(w.ws, 'YYYY-MM-DD') AS week_start,
+        (SELECT count(*)::int FROM cases c WHERE c.workspace_id = ANY(${ws}::uuid[])
+          AND c.created_at >= w.ws AT TIME ZONE ${tz} AND c.created_at < (w.ws + interval '7 days') AT TIME ZONE ${tz}) AS created,
+        (SELECT count(*)::int FROM cases c WHERE c.workspace_id = ANY(${ws}::uuid[]) AND c.status IN ('abgeschlossen', 'archiviert')
+          AND c.closed_at >= w.ws AT TIME ZONE ${tz} AND c.closed_at < (w.ws + interval '7 days') AT TIME ZONE ${tz}) AS done,
+        (SELECT count(*)::int FROM cases c WHERE c.workspace_id = ANY(${ws}::uuid[])
+          AND c.created_at < least(now(), (w.ws + interval '7 days') AT TIME ZONE ${tz})
+          AND (c.status IN ('aktiv', 'ruhend') OR c.closed_at >= least(now(), (w.ws + interval '7 days') AT TIME ZONE ${tz}))) AS open_at_end
+      FROM w ORDER BY w.ws`;
+    const idleList = await sql`
+      SELECT id, title, updated_at FROM cases
+      WHERE workspace_id = ANY(${ws}::uuid[]) AND status IN ('aktiv', 'ruhend') AND updated_at < now() - interval '14 days'
+      ORDER BY updated_at LIMIT 5`;
+    return { ...k, openLimit: settings.openLimit, weeks, idleList };
   });
 }

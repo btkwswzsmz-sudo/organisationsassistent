@@ -1,6 +1,6 @@
-# Status (15.12.2026, Version 0.8.0)
+# Status (15.12.2026, Version 0.9.0)
 
-## Implementiert und automatisiert getestet (60 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (63 API-Tests, alle grün)
 
 ## Umbau auf To-do-Liste (Wunsch vom 15.12.2026, 5 Etappen)
 - ✅ Etappe 1: Startseite = To-do-Liste (nur Überschriften, per Ziehen sortierbar, Maus/Finger/Pfeiltasten),
@@ -11,8 +11,11 @@
 - Technisch: Ein To-do (Oberfläche: Aufgabe) ist ein Vorgang (`cases`), Migration 007 übernimmt offene Aufgaben ohne Vorgang als eigene
   To-dos und die nächste Fälligkeit als Wiedervorlage. Fristen bleiben unverändert an den Aufgaben und werden im
   To-do angezeigt. Bisherige Ansichten (Tagescockpit, Planung, Vorgänge, Warteliste) bleiben über „Mehr“ erreichbar.
-- Version 0.8.0 nur lokal getestet (Browser Mac und iPhone 13, auch Ziehen per Touch), noch nicht auf dem Server.
-- ○ Etappe 3: Überwachung offener To-dos, Farbwelten/Hintergründe
+- Versionen 0.8.0 und 0.9.0 nur lokal getestet (Browser Mac und iPhone 13, auch Ziehen per Touch), noch nicht auf dem Server.
+- ✅ Etappe 3: Überblick (Überwachung offener Aufgaben mit Grenze), 7 Farbwelten mit Hintergrund (v0.9.0)
+- ✅ Spracherkennung beschleunigt (kostenlos): AVX2-Build, Modell bleibt geladen, Vorladen bei Aufnahmestart.
+  Wirkung wird beim Einspielen mit `deploy/bench-speech.sh` vorher/nachher gemessen. Falls nicht schnell genug:
+  größerer Server oder AWS Transcribe Frankfurt (kostet, nur mit Zustimmung).
 - ○ Etappe 4: KI-Zusammenfassung (mit/ohne Anhänge), Assistentin-Gespräch für 3/7/10/14 Tage mit Themenwahl
 - ○ Etappe 5: Kalender (ICS-Abo), danach E-Mail
 

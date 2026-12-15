@@ -7,6 +7,7 @@ import { addDays, followUpKindLabel, followUpText, formatDue, formatFull, fromLo
 import { Dialog } from '../components/Dialog';
 import { MicButton } from '../components/MicButton';
 import { IconPlus } from '../icons';
+import { motivation, useOverview } from './Overview';
 
 export function useTodos(status: 'offen' | 'archiv' = 'offen') {
   const { scopeParam } = useApp();
@@ -55,15 +56,19 @@ export function TodoListPage() {
   };
 
   const due = order.filter((t) => isOverdue(t.followUpAt)).length;
+  const ov = useOverview();
+  const m = ov.data ? motivation(ov.data) : null;
   return (
     <>
       <div className="row" style={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
         <h1>Aufgaben</h1>
-        <div className="meta" aria-live="polite">
-          <span className="badge">{order.length} offen</span>
+        <Link to="/ueberblick" className="meta plainlink" aria-label="Überblick öffnen">
+          <span className={'badge' + (ov.data?.openLimit && order.length > ov.data.openLimit ? ' warn' : '')}>{order.length} offen</span>
           {due > 0 && <span className="badge warn">{due} fällig</span>}
-        </div>
+          <span className="badge info">Überblick ›</span>
+        </Link>
       </div>
+      {m && <p className={'motivation' + (m.warn ? ' warn' : '')}>{m.text}</p>}
       <form className="row todo-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <label className="grow"><span className="sr-only">Neue Aufgabe</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Neue Aufgabe …" maxLength={300} enterKeyHint="done" />

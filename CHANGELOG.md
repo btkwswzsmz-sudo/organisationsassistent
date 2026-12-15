@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0 – 15.12.2026 (Umbau, Etappe 3: Überblick und Farbwelten; schnellere Spracherkennung)
+- Neue Seite „Überblick“: offene Aufgaben, fällige Wiedervorlagen, heute dran, ohne Wiedervorlage, Fristen in
+  14 Tagen, erledigt diese Woche und Vorwoche, Verlauf über 8 Wochen (auch als Tabelle), lange Unberührtes
+- Einstellbare Grenze für offene Aufgaben mit Hinweis; motivierende Zeile über der Aufgabenliste
+- 7 Farbwelten (Klar, Morgenrot, Sonne, Wald, Ozean, Lavendel, Nacht) mit farbigem Hintergrund (abschaltbar);
+  die Wahl gilt auf allen Geräten
+- Spracherkennung kostenlos beschleunigt: whisper.cpp mit AVX2/FMA gebaut (vorher nur SSE), Modell bleibt
+  geladen und wird schon beim Start der Aufnahme vorgeladen, schnelle Dekodierung; Rückfall auf whisper-cli;
+  Messskript `deploy/bench-speech.sh`
+
 ## 0.8.0 – 15.12.2026 (Umbau, Etappe 1 und 2: To-do-Liste)
 - Neue Startseite „To-dos“: nur Überschriften untereinander, Reihenfolge per Ziehen am Griff (auch auf dem iPhone)
   oder mit den Pfeiltasten; neues To-do direkt oben eintippen oder über „+“ (mit Sprache und Wiedervorlage)

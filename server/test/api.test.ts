@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Sql } from '../src/db.js';
 import { fakeSender, makePdf, multipart, pushLog, setup, user } from './helpers.js';
 import { quietUntil, runReminderCycle } from '../src/notify.js';
+import { resetTranscriber } from '../src/transcribe.js';
 import { addLocal } from '../src/time.js';
 
 let app: FastifyInstance;
@@ -304,6 +305,8 @@ describe('Spracheingabe', () => {
     process.env.WHISPER_MODEL = '/tmp/fake-model.bin';
     process.env.FFMPEG_CMD = dir + 'fake-ffmpeg.sh';
     process.env.WHISPER_CMD = dir + 'fake-whisper.sh';
+    process.env.WHISPER_SERVER_CMD = 'off';
+    resetTranscriber();
     const { readdir } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
     const before = (await readdir(tmpdir())).filter((f) => f.startsWith('orga-stt-')).length;
@@ -315,6 +318,38 @@ describe('Spracheingabe', () => {
     expect(after).toBe(before);
     expect((await send('')).statusCode).toBe(401);
     delete process.env.WHISPER_MODEL;
+  });
+
+  it('hält das Modell geladen (Aufwärmen beim Aufnahmestart) und fällt sonst auf whisper-cli zurück', async () => {
+    const dir = new URL('./fixtures/', import.meta.url).pathname;
+    const { mkdtemp, readFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const log = (await mkdtemp(tmpdir() + '/orga-fake-')) + '/log';
+    Object.assign(process.env, {
+      WHISPER_MODEL: '/tmp/fake-model.bin', FFMPEG_CMD: dir + 'fake-ffmpeg.sh', WHISPER_CMD: dir + 'fake-whisper.sh',
+      WHISPER_SERVER_CMD: dir + 'fake-whisper-server.mjs', WHISPER_SERVER_PORT: String(18000 + Math.floor(Math.random() * 1000)),
+      FAKE_WHISPER_LOG: log, WHISPER_THREADS: '2',
+    });
+    resetTranscriber();
+    const a = await user(app, 'Stt2');
+    expect((await a.post('/api/speech/warmup', {})).status).toBe(200);
+    const r1 = await send(a.cookie);
+    const r2 = await send(a.cookie);
+    expect(r1.json().text).toBe('Termin beim Steuerberater vereinbaren');
+    expect(r2.json().text).toBe('Termin beim Steuerberater vereinbaren');
+    const lines = (await readFile(log, 'utf8')).trim().split('\n');
+    expect(lines.filter((l) => l.startsWith('start'))).toHaveLength(1); // Modell nur einmal geladen
+    expect(lines.filter((l) => l.startsWith('inference'))).toHaveLength(2);
+    expect(lines[0]).toContain('--host 127.0.0.1');
+    expect(lines[0]).toContain('-t 2');
+
+    // whisper-server fehlt: wie bisher über whisper-cli
+    process.env.WHISPER_SERVER_CMD = '/nicht/vorhanden/whisper-server';
+    resetTranscriber();
+    const r3 = await send(a.cookie);
+    expect(r3.json().text).toBe('Frau Muster wegen Nebenkosten zurückrufen');
+    resetTranscriber();
+    for (const k of ['WHISPER_MODEL', 'WHISPER_SERVER_CMD', 'WHISPER_SERVER_PORT', 'FAKE_WHISPER_LOG', 'WHISPER_THREADS']) delete process.env[k];
   });
 });
 
@@ -1103,5 +1138,37 @@ describe('To-do-Liste (Umbau Etappe 1 und 2)', () => {
     expect(cd.documents[0].noteId).toBe(n.id);
     const list = (await a.get('/api/todos')).body.find((t: any) => t.id === c.id);
     expect(list).toMatchObject({ entryCount: 1, attachmentCount: 1 });
+  });
+});
+
+describe('Überblick und Farbwelten (Umbau Etappe 3)', () => {
+  it('zählt offene, fällige, liegengebliebene und erledigte Aufgaben', async () => {
+    const a = await user(app, 'Blick');
+    const w = a.workspaces.privat;
+    const mk = async (title: string, extra = {}) => (await a.post('/api/cases', { workspaceId: w, title, ...extra })).body;
+    await mk('Fällig', { followUpAt: new Date(Date.now() - 3600_000).toISOString() });
+    await mk('Später', { followUpAt: days(5) });
+    const alt = await mk('Ohne Termin');
+    await sql`UPDATE cases SET updated_at = now() - interval '20 days', created_at = now() - interval '20 days' WHERE id = ${alt.id}`;
+    const fertig = await mk('Fertig');
+    await a.post(`/api/cases/${fertig.id}/status`, { status: 'archiviert', version: fertig.version });
+    await a.patch('/api/settings', { openLimit: 2 });
+    const o = (await a.get('/api/todos/overview')).body;
+    expect(o).toMatchObject({ open: 3, overdue: 1, withoutFollowUp: 1, idle: 1, doneThisWeek: 1, openLimit: 2 });
+    expect(o.weeks).toHaveLength(8);
+    expect(o.weeks.at(-1)).toMatchObject({ done: 1, openAtEnd: 3 });
+    expect(o.weeks.reduce((s: number, x: any) => s + x.created, 0)).toBe(4);
+    expect(o.idleList[0].title).toBe('Ohne Termin');
+    const b = await user(app, 'Blick2');
+    expect((await b.get('/api/todos/overview')).body.open).toBe(0);
+  });
+
+  it('Farbwelt und Obergrenze werden gespeichert und geprüft', async () => {
+    const a = await user(app, 'Farbe');
+    expect((await a.get('/api/settings')).body).toMatchObject({ theme: 'klar', themeBackground: true, openLimit: null });
+    const r = await a.patch('/api/settings', { theme: 'wald', themeBackground: false, openLimit: 15 });
+    expect(r.body).toMatchObject({ theme: 'wald', themeBackground: false, openLimit: 15 });
+    expect((await a.patch('/api/settings', { theme: 'pink-glitzer' })).status).toBe(400);
+    expect((await a.patch('/api/settings', { openLimit: null })).body.openLimit).toBeNull();
   });
 });

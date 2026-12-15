@@ -5,7 +5,7 @@ import { api, ApiError, type User } from './api';
 import { Dialog } from './components/Dialog';
 import { AppProvider, useApp } from './context';
 import { QuickCapture } from './components/QuickCapture';
-import { IconAssistant, IconCheck, IconFolder, IconInbox, IconMore, IconPlan, IconPlus, IconSearch, IconToday, IconUsers, IconHourglass } from './icons';
+import { IconAssistant, IconCheck, IconClock, IconFolder, IconInbox, IconMore, IconPlan, IconPlus, IconSearch, IconToday, IconUsers, IconHourglass } from './icons';
 import { LoginPage } from './pages/Login';
 import { TodayPage } from './pages/Today';
 import { CasesPage } from './pages/Cases';
@@ -22,6 +22,8 @@ import { TaskDetailPage } from './pages/TaskDetail';
 import { AssistantPage, ConversationPage } from './pages/Assistant';
 import { ArchivePage, NewTodoDialog, TodoListPage } from './pages/Todos';
 import { TodoDetailPage } from './pages/TodoDetail';
+import { OverviewPage } from './pages/Overview';
+import { applyTheme } from './theme';
 
 const USER_KEY = 'orga:user';
 function cachedUser(): User | null {
@@ -81,12 +83,13 @@ type NavItem = [string, string, (p: { size?: number }) => ReactNode];
 const mainNav: NavItem[] = [
   ['/', 'Aufgaben', IconCheck],
   ['/archiv', 'Archiv', IconFolder],
+  ['/ueberblick', 'Überblick', IconPlan],
   ['/assistent', 'Assistentin', IconAssistant],
 ];
 // Bisherige Ansichten bleiben erreichbar, stehen aber nicht mehr im Vordergrund
 const extraNav: Array<[string, string, (p: { size?: number }) => ReactNode]> = [
   ['/heute', 'Tagescockpit', IconToday],
-  ['/planung', 'Planung', IconPlan],
+  ['/planung', 'Planung', IconClock],
   ['/eingang', 'Eingangskorb', IconInbox],
   ['/warteliste', 'Warteliste', IconHourglass],
   ['/kontakte', 'Ansprechpartner', IconUsers],
@@ -107,6 +110,9 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
     return () => { window.removeEventListener('orga:unauthenticated', h); window.removeEventListener('orga:capture', c); };
   }, []);
   useEffect(() => { if (online && serverUnreachable) onRetry(); }, [online]);
+  // Farbwelt aus den Einstellungen (gleich auf iPhone und Mac)
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api<{ theme: string; themeBackground: boolean }>('/api/settings') });
+  useEffect(() => { if (settings.data?.theme) applyTheme(settings.data.theme, settings.data.themeBackground); }, [settings.data?.theme, settings.data?.themeBackground]);
   return (
     <div className="shell">
       <nav className="sidebar" aria-label="Hauptnavigation">
@@ -144,6 +150,7 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
         <Routes>
           <Route path="/" element={<TodoListPage />} />
           <Route path="/archiv" element={<ArchivePage />} />
+          <Route path="/ueberblick" element={<OverviewPage />} />
           <Route path="/todo/:id" element={<TodoDetailPage />} />
           <Route path="/heute" element={<TodayPage />} />
           <Route path="/themen" element={<CasesPage />} />

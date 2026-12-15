@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type Workspace } from '../api';
 import { useApp } from '../context';
 import { useLogout } from '../App';
@@ -8,6 +8,7 @@ import { Dialog } from '../components/Dialog';
 import { useInvalidate } from '../components/TaskItem';
 import { formatFull, kindLabel, roleLabel } from '../format';
 import { deviceName, passkeysSupported, registerPasskey } from '../passkey';
+import { applyTheme, THEMES } from '../theme';
 import { currentSubscription, disablePush, enablePush, isIos, isStandalone, pushSupported } from '../push';
 
 export function MorePage() {
@@ -27,10 +28,11 @@ export function MorePage() {
     <>
       <h1>Mehr</h1>
       <ul className="list">
-        {[['/suche', 'Suche'], ['/eingang', 'Eingangskorb'], ['/heute', 'Tagescockpit (bisherige Startseite)'], ['/planung', '14-Tage-Planung'], ['/themen', 'Vorgänge (bisherige Ansicht)'], ['/warteliste', 'Warteliste'], ['/kontakte', 'Ansprechpartner']].map(([to, l]) => (
+        {[['/ueberblick', 'Überblick (offene Aufgaben)'], ['/suche', 'Suche'], ['/eingang', 'Eingangskorb'], ['/heute', 'Tagescockpit (bisherige Startseite)'], ['/planung', '14-Tage-Planung'], ['/themen', 'Vorgänge (bisherige Ansicht)'], ['/warteliste', 'Warteliste'], ['/kontakte', 'Ansprechpartner']].map(([to, l]) => (
           <li key={to} className="card"><Link to={to}>{l}</Link></li>
         ))}
       </ul>
+      <Appearance />
       <h2 className="section-title">
         <span>Arbeitsbereiche</span>
         <button className="btn small" onClick={() => setCreating(true)}>Neu</button>
@@ -62,7 +64,7 @@ export function MorePage() {
           <button className="btn" onClick={logout}>Abmelden</button>
         </div>
       </div>
-      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.8 · Umbau: Aufgabenliste</p>
+      <p className="muted" style={{ fontSize: '0.85rem' }}>Version 0.9 · Umbau: Überblick und Farbwelten</p>
       {creating && <CreateWorkspace onClose={() => setCreating(false)} />}
       {pwDialog && <ChangePassword onClose={() => setPwDialog(false)} />}
       {members && <Members ws={members} onClose={() => setMembers(null)} />}
@@ -471,6 +473,51 @@ function InstallHint() {
         ) : (
           <p style={{ margin: 0 }}>Mac: in Safari im Menü „Ablage“ → „Zum Dock hinzufügen“ wählen. In Chrome über das Installieren-Symbol in der Adressleiste.</p>
         )}
+      </div>
+    </>
+  );
+}
+
+/** Farbwelt, Hintergrund und Grenze für offene Aufgaben (gilt auf allen Geräten). */
+function Appearance() {
+  const qc = useQueryClient();
+  const { toast } = useApp();
+  const q = useQuery({ queryKey: ['settings'], queryFn: () => api<{ theme: string; themeBackground: boolean; openLimit: number | null }>('/api/settings') });
+  const [limit, setLimit] = useState<string>('');
+  useEffect(() => { if (q.data) setLimit(q.data.openLimit ? String(q.data.openLimit) : ''); }, [q.data?.openLimit]);
+  if (!q.data) return null;
+  const save = async (body: Record<string, unknown>, msg?: string) => {
+    try {
+      const s = await api('/api/settings', { method: 'PATCH', body });
+      qc.setQueryData(['settings'], s);
+      qc.invalidateQueries({ queryKey: ['todos'] });
+      if (msg) toast(msg);
+    } catch (e) { toast(e instanceof Error ? e.message : 'Speichern fehlgeschlagen'); }
+  };
+  const pick = (id: string) => { applyTheme(id, q.data!.themeBackground); save({ theme: id }); };
+  return (
+    <>
+      <h2>Farbwelt</h2>
+      <div className="theme-grid" role="group" aria-label="Farbwelt wählen">
+        {THEMES.map((t) => (
+          <button key={t.id} className="theme-option" aria-pressed={q.data!.theme === t.id} onClick={() => pick(t.id)}>
+            <span className="theme-swatch" style={{ background: `linear-gradient(135deg, ${t.swatch[1]} 0%, ${t.swatch[1]} 45%, ${t.swatch[0]} 100%)` }} />
+            <strong>{t.name}</strong>
+            <span className="muted" style={{ fontSize: '0.82rem' }}>{t.hint}</span>
+          </button>
+        ))}
+      </div>
+      <label className="checkline">
+        <input type="checkbox" checked={q.data.themeBackground}
+          onChange={(e) => { applyTheme(q.data!.theme, e.target.checked); save({ themeBackground: e.target.checked }); }} />
+        Farbiger Hintergrund
+      </label>
+      <h2>Überwachung</h2>
+      <div className="card">
+        <label className="field">Hinweis, wenn mehr Aufgaben offen sind als <span className="hint">(leer = kein Hinweis)</span>
+          <input type="number" inputMode="numeric" min={1} max={500} value={limit} onChange={(e) => setLimit(e.target.value)} style={{ maxWidth: 160 }} />
+        </label>
+        <button className="btn" onClick={() => save({ openLimit: limit ? Number(limit) : null }, limit ? `Grenze: ${limit} offene Aufgaben` : 'Kein Hinweis mehr')}>Speichern</button>
       </div>
     </>
   );
