@@ -46,6 +46,7 @@ ssh -i ~/.ssh/orga_hetzner root@<server-ip> 'cd /opt/organisationsassistent/depl
 ```
 
 `deploy/.env` und `deploy/models/` bleiben dabei erhalten.
+Wurde `deploy/Caddyfile` geändert (z. B. 0.13.0), danach `docker compose restart caddy` ausführen.
 
 Datenbank-Migrationen laufen beim Start automatisch. Vor jedem Update wird ein Backup gemacht (`sudo deploy/backup.sh`).
 
