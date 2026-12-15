@@ -138,7 +138,9 @@ export async function privacyRoutes(app: FastifyInstance) {
       ansprechpartner: strip(await inWs('contacts')),
       eingangskorb: await inWs('inbox_items'),
       dokumente: strip(await sql`SELECT id, workspace_id, case_id, task_id, name, category, mime_type, size_bytes, scan_status,
-                                       extracted_text, created_at FROM documents WHERE workspace_id = ANY(${ws}::uuid[])`),
+                                       extracted_text, created_at FROM documents WHERE workspace_id = ANY(${ws}::uuid[])
+                                       AND (mail_id IS NULL OR case_id IS NOT NULL OR uploaded_by = ${uid})`),
+      reihenfolge: await sql`SELECT case_id, sort_key FROM case_order WHERE user_id = ${uid}`,
       historie: await inWs('change_events'),
       planungen: await sql`SELECT * FROM planning_sessions WHERE user_id = ${uid}`,
       planungspunkte: await sql`SELECT i.* FROM planning_items i JOIN planning_sessions s ON s.id = i.session_id WHERE s.user_id = ${uid}`,

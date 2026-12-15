@@ -37,6 +37,17 @@ export async function mailRoutes(app: FastifyInstance) {
     return m;
   };
 
+  /** Offene Löschaufträge gelten nur für das bisherige Postfach – nie in einem anderen Postfach löschen. */
+  const cancelPendingDeletes = (userId: string) => sql`
+    UPDATE mail_messages SET server_delete = 'fehler', server_delete_error = 'Postfach gewechselt oder entfernt'
+    WHERE user_id = ${userId} AND server_delete = 'offen'`;
+
+  /** Mail im selben Schritt als bearbeitet markieren: zwei gleichzeitige Klicks ordnen nie doppelt zu. */
+  const claim = async (tx: typeof sql, id: string) => {
+    const [r] = await tx`SELECT id FROM mail_messages WHERE id = ${id} AND status = 'neu' FOR UPDATE`;
+    if (!r) throw new HttpError(409, 'already_done', 'Diese E-Mail wurde bereits bearbeitet');
+  };
+
   app.get('/api/mail/account', async (req) => {
     const [a] = await sql`
       SELECT host, port, secure, username, folder, workspace_id, enabled, last_check_at, last_ok_at, last_error
@@ -61,6 +72,9 @@ export async function mailRoutes(app: FastifyInstance) {
     const test = await testConnection({ ...body, password });
     if (!test.ok) throw new HttpError(422, 'mail_connect', test.error);
     const enc = encryptSecret(password);
+    if (existing && (existing.host !== body.host || existing.username !== body.username)) {
+      await cancelPendingDeletes(req.user.id);
+    }
     await sql`
       INSERT INTO mail_accounts (user_id, workspace_id, host, port, secure, username, password_enc, folder)
       VALUES (${req.user.id}, ${body.workspaceId}, ${body.host}, ${body.port}, ${body.secure}, ${body.username}, ${enc}, ${body.folder})
@@ -73,6 +87,7 @@ export async function mailRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/mail/account/delete', async (req) => {
+    await cancelPendingDeletes(req.user.id);
     await sql`DELETE FROM mail_accounts WHERE user_id = ${req.user.id}`;
     return { ok: true };
   });
@@ -93,12 +108,13 @@ export async function mailRoutes(app: FastifyInstance) {
   app.get('/api/mail', async (req) => {
     const q = z.object({ status: z.enum(['neu', 'zugeordnet', 'verworfen']).default('neu') }).parse(req.query);
     return sql`
-      SELECT m.id, m.from_addr, m.to_addr, m.subject, m.sent_at, m.created_at, m.body, m.skipped, m.status, m.case_id,
+      SELECT m.id, m.from_addr, m.to_addr, m.subject, m.sent_at, m.created_at,
+        CASE WHEN m.status = 'zugeordnet' THEN coalesce(n.body, '') ELSE m.body END AS body, m.skipped, m.status, m.case_id,
         c.title AS case_title,
         (SELECT coalesce(json_agg(json_build_object('id', d.id, 'name', d.name, 'mimeType', d.mime_type,
            'sizeBytes', d.size_bytes, 'scanStatus', d.scan_status) ORDER BY d.created_at), '[]')
          FROM documents d WHERE d.mail_id = m.id) AS attachments
-      FROM mail_messages m LEFT JOIN cases c ON c.id = m.case_id
+      FROM mail_messages m LEFT JOIN cases c ON c.id = m.case_id LEFT JOIN notes n ON n.id = m.note_id
       WHERE m.user_id = ${req.user.id} AND m.status = ${q.status}
       ORDER BY coalesce(m.sent_at, m.created_at) DESC LIMIT 200`;
   });
@@ -110,6 +126,7 @@ export async function mailRoutes(app: FastifyInstance) {
 
   /** Mail als Eintrag (mit Anhängen) an eine Aufgabe hängen. */
   const attach = async (m: MailRow, caseId: string, workspaceId: string, userId: string, tx: typeof sql) => {
+    await claim(tx, m.id);
     const when = m.sentAt ? new Date(m.sentAt).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) : '';
     const text = [`E-Mail von ${m.fromAddr || 'unbekannt'}${when ? ` (${when})` : ''}`, `Betreff: ${m.subject || '(ohne Betreff)'}`, '', m.body]
       .join('\n').slice(0, 20000);
@@ -117,7 +134,8 @@ export async function mailRoutes(app: FastifyInstance) {
       VALUES (${workspaceId}, ${caseId}, 'email', ${text}, ${userId}) RETURNING id`;
     await tx`UPDATE documents SET case_id = ${caseId}, note_id = ${n.id}, workspace_id = ${workspaceId}, updated_at = now()
              WHERE mail_id = ${m.id}`;
-    await tx`UPDATE mail_messages SET status = 'zugeordnet', case_id = ${caseId}, note_id = ${n.id}, decided_at = now(),
+    // Der Text steht jetzt im Eintrag; die Kopie in der Mail wird geleert (Löschen des Eintrags löscht ihn wirklich).
+    await tx`UPDATE mail_messages SET status = 'zugeordnet', case_id = ${caseId}, note_id = ${n.id}, decided_at = now(), body = '',
              workspace_id = ${workspaceId} WHERE id = ${m.id}`;
     await tx`UPDATE cases SET updated_at = now() WHERE id = ${caseId}`;
     await recordChange(tx as never, {
@@ -144,9 +162,10 @@ export async function mailRoutes(app: FastifyInstance) {
     await requireRole(sql, req.user.id, workspaceId, 'editor');
     const title = body.title || m.subject || 'E-Mail ohne Betreff';
     const caseId = await sql.begin(async (tx) => {
+      await claim(tx as never, m.id);
       const [c] = await tx<{ id: string }[]>`
-        INSERT INTO cases (workspace_id, title, responsible_user_id, created_by, sort_key)
-        VALUES (${workspaceId}, ${title.slice(0, 300)}, ${req.user.id}, ${req.user.id}, (SELECT coalesce(min(sort_key), 1024) - 1024 FROM cases))
+        INSERT INTO cases (workspace_id, title, responsible_user_id, created_by)
+        VALUES (${workspaceId}, ${title.slice(0, 300)}, ${req.user.id}, ${req.user.id})
         RETURNING id`;
       await recordChange(tx as never, {
         workspaceId, entityType: 'case', entityId: c.id, caseId: c.id, action: 'create', userId: req.user.id,
@@ -163,6 +182,7 @@ export async function mailRoutes(app: FastifyInstance) {
     const { id } = idParams.parse(req.params);
     await loadMail(id, req.user.id);
     const keys = await sql.begin(async (tx) => {
+      await claim(tx as never, id);
       const docs = await tx<{ storageKey: string }[]>`DELETE FROM documents WHERE mail_id = ${id} AND case_id IS NULL RETURNING storage_key`;
       await tx`UPDATE mail_messages SET status = 'verworfen', body = '', skipped = '', decided_at = now(),
         server_delete = 'offen' WHERE id = ${id}`;

@@ -13,6 +13,7 @@ import { idParams, uuid } from './util.js';
 type DocRow = {
   id: string; workspaceId: string; caseId: string | null; taskId: string | null; name: string; category: string;
   mimeType: string; sizeBytes: string; storageKey: string; uploadedBy: string; version: number;
+  mailId: string | null; noteId: string | null;
 };
 
 export const DOC_COLUMNS = (sql: FastifyInstance['sql']) => sql`
@@ -22,6 +23,19 @@ export const DOC_COLUMNS = (sql: FastifyInstance['sql']) => sql`
 export async function documentRoutes(app: FastifyInstance) {
   const { sql } = app;
   await app.register(multipart, { limits: { fileSize: config.maxUploadBytes, files: 10, fields: 10 } });
+
+  /**
+   * Dokument laden. Anhänge einer noch nicht zugeordneten E-Mail gehören nur der Person, deren Postfach es ist –
+   * auch wenn das Postfach einem gemeinsamen Bereich zugeordnet ist. Ändern geht erst nach der Zuordnung.
+   */
+  const loadDoc = async <T extends DocRow>(id: string, userId: string, min: 'reader' | 'editor', change = false) => {
+    const d = await loadScoped<T>(sql, 'documents', id, userId, min);
+    if (d.mailId && !d.caseId) {
+      if (d.uploadedBy !== userId) throw new HttpError(404, 'not_found', 'Nicht gefunden');
+      if (change) throw new HttpError(409, 'mail_unassigned', 'Bitte die E-Mail zuerst im E-Mail-Eingang zuordnen');
+    }
+    return d;
+  };
 
   app.get('/api/documents', async (req) => {
     const q = z.object({ workspaceId: uuid.optional(), caseId: uuid.optional() }).parse(req.query);
@@ -116,7 +130,7 @@ export async function documentRoutes(app: FastifyInstance) {
   app.get('/api/documents/:id/file', async (req, reply) => {
     const { id } = idParams.parse(req.params);
     const { download } = z.object({ download: z.coerce.boolean().default(false) }).parse(req.query);
-    const d = await loadScoped<DocRow & { originalName: string }>(sql, 'documents', id, req.user.id, 'reader');
+    const d = await loadDoc<DocRow & { originalName: string }>(id, req.user.id, 'reader');
     const inlineOk = !download && (d.mimeType === 'application/pdf' || d.mimeType.startsWith('image/') ||
       d.mimeType.startsWith('audio/') || d.mimeType.startsWith('text/'));
     const encoded = encodeURIComponent(d.name);
@@ -142,14 +156,16 @@ export async function documentRoutes(app: FastifyInstance) {
         caseId: uuid.nullable().optional(),
       })
       .parse(req.body);
-    const d = await loadScoped<DocRow>(sql, 'documents', id, req.user.id, 'editor');
+    const d = await loadDoc<DocRow>(id, req.user.id, 'editor', true);
     if (body.caseId) {
       const [c] = await sql<{ workspaceId: string }[]>`SELECT workspace_id FROM cases WHERE id = ${body.caseId}`;
       if (!c || c.workspaceId !== d.workspaceId) throw new HttpError(422, 'cross_workspace', 'Vorgang muss im selben Arbeitsbereich liegen');
     }
     return sql.begin(async (tx) => {
-      const fields = Object.fromEntries(Object.entries({ name: body.name, category: body.category, caseId: body.caseId })
+      const fields: Record<string, unknown> = Object.fromEntries(Object.entries({ name: body.name, category: body.category, caseId: body.caseId })
         .filter(([, v]) => v !== undefined));
+      // Wechselt der Anhang die Aufgabe, gehört er nicht mehr zum Eintrag der alten Aufgabe.
+      if (body.caseId !== undefined && body.caseId !== d.caseId && d.noteId) fields.noteId = null;
       const rows = await tx`
         UPDATE documents SET ${tx(fields as never)}, version = version + 1, updated_at = now()
         WHERE id = ${id} AND version = ${body.version}
@@ -166,7 +182,7 @@ export async function documentRoutes(app: FastifyInstance) {
   // Löschen: hochladende Person (mind. Bearbeiter) oder Administrator/Eigentümer
   app.delete('/api/documents/:id', async (req) => {
     const { id } = idParams.parse(req.params);
-    const d = await loadScoped<DocRow>(sql, 'documents', id, req.user.id, 'editor');
+    const d = await loadDoc<DocRow>(id, req.user.id, 'editor', true);
     if (d.uploadedBy !== req.user.id && !atLeast(d._role, 'admin')) {
       throw new HttpError(403, 'forbidden', 'Nur die hochladende Person oder ein Administrator kann dieses Dokument löschen');
     }

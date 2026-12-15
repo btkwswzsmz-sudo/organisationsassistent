@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { ImapFlow } from 'imapflow';
 import type { Sql } from '../src/db.js';
-import { decryptSecret, encryptSecret, importRaw } from '../src/mail.js';
+import { decryptSecret, encryptSecret, importRaw, isPrivateAddress } from '../src/mail.js';
 import { makePdf, setup, user } from './helpers.js';
 
 let app: FastifyInstance;
@@ -139,7 +139,8 @@ describe('E-Mail-Eingang (Umbau Etappe 5)', () => {
       payload: { host: '127.0.0.1', port: 1, username: 'x', password: 'y', workspaceId: ws },
     });
     expect(r.statusCode).toBe(422);
-    expect(r.json().message).toMatch(/nicht erreichbar/);
+    // Server im eigenen Netz (localhost, private Adressen) sind gesperrt; keine technischen Fehlertexte
+    expect(r.json().message).toMatch(/nicht erlaubt/);
     const fremd = await app.inject({
       method: 'PUT', url: '/api/mail/account', headers: { cookie: a.cookie },
       payload: { host: 'imap.example.test', username: 'x', password: 'y', workspaceId: '00000000-0000-4000-8000-000000000000' },
@@ -153,6 +154,7 @@ describe('E-Mail-Eingang (Umbau Etappe 5)', () => {
   it.skipIf(!imap)('holt Mails per IMAP ab, markiert sie gelesen und löscht nichts', async () => {
     const [host, port, username, password] = imap!;
     process.env.MAIL_TLS_INSECURE = '1';
+    process.env.MAIL_ALLOW_PRIVATE_HOSTS = '1'; // lokaler Test-Mailserver
     const box = new ImapFlow({ host, port: Number(port), secure: true, auth: { user: username, pass: password }, logger: false, tls: { rejectUnauthorized: false } });
     await box.connect();
     await box.mailboxOpen('INBOX');
@@ -216,5 +218,50 @@ describe('E-Mail-Eingang (Umbau Etappe 5)', () => {
     });
     expect(wrong.statusCode).toBe(422);
     expect(wrong.json().message).toMatch(/Anmeldung/);
+  });
+
+  it('Prüfung 15.12.: Null-Zeichen blockieren den Abruf nicht, Text liegt nach Zuordnung nur im Eintrag', async () => {
+    const a = await user(app, 'Paula');
+    const ws = a.workspaces.privat;
+    const raw = Buffer.from([
+      'From: Test <t@example.test>', 'To: ablage@example.test', 'Subject: Mit Null\u0000zeichen',
+      'Message-ID: <nul-1@example.test>', 'Content-Type: text/plain; charset=utf-8', '', 'Text mit \u0000 darin', '',
+    ].join('\r\n'));
+    const id = await importRaw(sql, { userId: a.id, workspaceId: ws }, raw, 'x');
+    expect(id).toBeTruthy();
+    const [m] = await sql`SELECT subject, body FROM mail_messages WHERE id = ${id!}`;
+    expect(m.body).toContain('Text mit');
+    expect(m.subject).not.toContain('\u0000');
+
+    const c = (await a.post('/api/cases', { workspaceId: ws, title: 'Ablage' })).body;
+    expect((await a.post(`/api/mail/${id}/assign`, { caseId: c.id })).status).toBe(200);
+    expect((await sql`SELECT body FROM mail_messages WHERE id = ${id!}`)[0].body).toBe('');
+    const assigned = (await a.get('/api/mail?status=zugeordnet')).body;
+    expect(assigned[0].body).toContain('Text mit'); // aus dem Eintrag
+  });
+
+  it('Prüfung 15.12.: gesperrte Adressen für Mailserver', () => {
+    for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.0.5', '172.20.0.1', '169.254.1.1', '::1', 'fd00::1', '::ffff:127.0.0.1']) {
+      expect(isPrivateAddress(ip)).toBe(true);
+    }
+    for (const ip of ['85.215.1.1', '2a01:4f8::1', '172.32.0.1']) expect(isPrivateAddress(ip)).toBe(false);
+  });
+
+  it('Prüfung 15.12.: nicht zugeordnete Mail-Anhänge bleiben im gemeinsamen Bereich privat', async () => {
+    const a = await user(app, 'Rosa');
+    const b = await user(app, 'Sven');
+    const [shared] = await sql<{ id: string }[]>`INSERT INTO workspaces (name, kind, created_by) VALUES ('Gemeinsam Test', 'gemeinsam', ${a.id}) RETURNING id`;
+    await sql`INSERT INTO memberships (workspace_id, user_id, role) VALUES (${shared.id}, ${a.id}, 'owner'), (${shared.id}, ${b.id}, 'editor')`;
+    const id = await importRaw(sql, { userId: a.id, workspaceId: shared.id }, await sampleMail('geteilt-1', 'Privat im Team'), 'x');
+    const [doc] = await sql<{ id: string }[]>`SELECT id FROM documents WHERE mail_id = ${id!} AND name = 'Rechnung.pdf'`;
+    const get = (who: typeof a) => app.inject({ method: 'GET', url: `/api/documents/${doc.id}/file`, headers: { cookie: who.cookie } });
+    expect((await get(b)).statusCode).toBe(404);
+    expect((await get(a)).statusCode).toBe(200);
+    expect((await b.patch(`/api/documents/${doc.id}`, { version: 1, name: 'x' })).status).toBe(404);
+    const ex = await b.get('/api/me/export');
+    expect(ex.status).toBe(200);
+    const exp = JSON.stringify(ex.body);
+    expect(exp).toContain('dokumente');
+    expect(exp).not.toContain('Rechnung Nr. 4711');
   });
 });

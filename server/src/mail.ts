@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { ImapFlow } from 'imapflow';
 import { simpleParser, type ParsedMail } from 'mailparser';
@@ -43,6 +44,26 @@ export interface MailAccount {
 }
 
 const MAX_MAIL_BYTES = 30 * 1024 * 1024;
+/** PostgreSQL lehnt Null-Zeichen in Text ab; eine einzige solche Mail darf den Abruf nicht blockieren. */
+const clean = (s: string) => s.replace(/\u0000/g, '');
+
+/** Mailserver im eigenen Netz (localhost, private Adressen) sind nicht erlaubt. */
+export function isPrivateAddress(ip: string): boolean {
+  const v = ip.toLowerCase().replace(/^::ffff:/, '');
+  if (v.includes(':')) return v === '::1' || v === '::' || /^f[cd]/.test(v) || /^fe[89ab]/.test(v);
+  const [a, b] = v.split('.').map(Number);
+  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
+    || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+}
+async function hostAllowed(host: string): Promise<boolean> {
+  if (process.env.MAIL_ALLOW_PRIVATE_HOSTS === '1') return true; // nur für lokale Tests
+  try {
+    const addrs = await lookup(host, { all: true });
+    return addrs.length > 0 && !addrs.some((x) => isPrivateAddress(x.address));
+  } catch {
+    return true; // nicht auflösbar: die Verbindung scheitert ohnehin mit „nicht gefunden“
+  }
+}
 const MAX_PER_RUN = 50;
 
 export function imapClient(a: { host: string; port: number; secure: boolean; username: string; password: string }) {
@@ -55,6 +76,9 @@ export function imapClient(a: { host: string; port: number; secure: boolean; use
 
 /** Verbindung testen (beim Speichern der Zugangsdaten). Liefert null oder eine verständliche Fehlermeldung. */
 export async function testConnection(a: { host: string; port: number; secure: boolean; username: string; password: string; folder: string }) {
+  if (!(await hostAllowed(a.host))) {
+    return { ok: false as const, error: 'Diese Serveradresse ist nicht erlaubt – bitte die Adresse des Mail-Anbieters eingeben' };
+  }
   const client = imapClient(a);
   try {
     await client.connect();
@@ -65,7 +89,8 @@ export async function testConnection(a: { host: string; port: number; secure: bo
     const msg = err.authenticationFailed ? 'Anmeldung am Postfach fehlgeschlagen – Benutzername oder Passwort prüfen'
       : err.code === 'ENOTFOUND' ? 'Mailserver nicht gefunden – Adresse prüfen'
       : err.code === 'ECONNREFUSED' || err.code === 'ETIMEDOUT' ? 'Mailserver nicht erreichbar – Adresse und Port prüfen'
-      : `Verbindung fehlgeschlagen: ${err.message ?? 'unbekannter Fehler'}`;
+      : /mailbox|folder|nonexistent|not exist/i.test(err.message ?? '') ? 'Ordner im Postfach nicht gefunden – Ordnername prüfen'
+      : 'Verbindung fehlgeschlagen – Adresse, Port und Verschlüsselung prüfen';
     return { ok: false as const, error: msg };
   } finally {
     await client.logout().catch(() => client.close());
@@ -80,10 +105,10 @@ export interface ImapRef { folder: string; uidvalidity: string; uid: number }
 
 export async function importRaw(sql: Sql, account: { userId: string; workspaceId: string }, raw: Buffer, fallbackId: string, ref?: ImapRef) {
   const m: ParsedMail = await simpleParser(raw);
-  const messageId = (m.messageId ?? '').trim() || `<${fallbackId}@ohne-id>`;
+  const messageId = clean(m.messageId ?? '').trim().slice(0, 900) || `<${fallbackId}@ohne-id>`;
   const [exists] = await sql`SELECT 1 FROM mail_messages WHERE user_id = ${account.userId} AND message_id = ${messageId}`;
   if (exists) return null;
-  const body = (m.text?.trim() || htmlToText(String(m.html || ''))).slice(0, 200_000);
+  const body = clean((m.text?.trim() || htmlToText(String(m.html || ''))).slice(0, 200_000));
   const files: Array<{ name: string; data: Buffer; mime: string; status: string; text: string }> = [];
   const skipped: string[] = [];
   for (const att of m.attachments ?? []) {
@@ -93,12 +118,12 @@ export async function importRaw(sql: Sql, account: { userId: string; workspaceId
       const mime = await detectType(att.content, name);
       const status = await scan(att.content);
       if (status === 'infiziert') { skipped.push(`„${name}“ wurde als Schadsoftware erkannt und nicht übernommen`); continue; }
-      files.push({ name, data: att.content, mime, status, text: await extractText(att.content, mime) });
+      files.push({ name: clean(name), data: att.content, mime, status, text: clean(await extractText(att.content, mime)) });
     } catch {
       skipped.push(`„${name}“ hat einen nicht unterstützten Dateityp und wurde nicht übernommen`);
     }
   }
-  const subject = (m.subject ?? '').slice(0, 500);
+  const subject = clean(m.subject ?? '').slice(0, 500);
   const original = { name: `E-Mail ${subject.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80).trim() || 'ohne Betreff'}.eml`, data: raw, mime: 'message/rfc822', status: await scan(raw), text: '' };
   const stored: string[] = [];
   try {
@@ -106,9 +131,9 @@ export async function importRaw(sql: Sql, account: { userId: string; workspaceId
       const [row] = await tx<{ id: string }[]>`
         INSERT INTO mail_messages (user_id, workspace_id, message_id, from_addr, to_addr, subject, sent_at, body, skipped,
           imap_folder, imap_uidvalidity, imap_uid)
-        VALUES (${account.userId}, ${account.workspaceId}, ${messageId}, ${fmtAddr(m.from).slice(0, 500)},
-          ${(Array.isArray(m.to) ? m.to.map((t) => t.text).join(', ') : m.to?.text ?? '').slice(0, 1000)},
-          ${subject}, ${m.date ?? null}, ${body}, ${skipped.join('\n')},
+        VALUES (${account.userId}, ${account.workspaceId}, ${messageId}, ${clean(fmtAddr(m.from)).slice(0, 500)},
+          ${clean(Array.isArray(m.to) ? m.to.map((t) => t.text).join(', ') : m.to?.text ?? '').slice(0, 1000)},
+          ${subject}, ${m.date && !isNaN(m.date.getTime()) ? m.date : null}, ${body}, ${clean(skipped.join('\n'))},
           ${ref?.folder ?? null}, ${ref?.uidvalidity ?? null}, ${ref?.uid ?? null})
         ON CONFLICT (user_id, message_id) DO NOTHING RETURNING id`;
       if (!row) return null;
@@ -127,6 +152,21 @@ export async function importRaw(sql: Sql, account: { userId: string; workspaceId
     for (const k of stored) await localStore.remove(k).catch(() => {});
     throw e;
   }
+}
+
+/** Hinweis-Eintrag für eine Mail, die nicht übernommen werden konnte (zu groß oder nicht lesbar). */
+async function importPlaceholder(sql: Sql, a: { userId: string; workspaceId: string }, env: { messageId?: string; subject?: string; from?: Array<{ name?: string; address?: string }>; date?: Date | string } | undefined,
+  fallbackId: string, ref: ImapRef, note: string) {
+  const messageId = clean(env?.messageId ?? '').trim().slice(0, 900) || `<${fallbackId}@ohne-id>`;
+  const from = (env?.from ?? []).map((v) => (v.name ? `${v.name} <${v.address ?? ''}>` : v.address ?? '')).join(', ');
+  const [row] = await sql<{ id: string }[]>`
+    INSERT INTO mail_messages (user_id, workspace_id, message_id, from_addr, subject, sent_at, body, skipped,
+      imap_folder, imap_uidvalidity, imap_uid)
+    VALUES (${a.userId}, ${a.workspaceId}, ${messageId}, ${clean(from).slice(0, 500)}, ${clean(env?.subject ?? '').slice(0, 500)},
+      ${env?.date && !isNaN(new Date(env.date).getTime()) ? new Date(env.date) : null}, '', ${note},
+      ${ref.folder}, ${ref.uidvalidity}, ${ref.uid})
+    ON CONFLICT (user_id, message_id) DO NOTHING RETURNING id`;
+  return !!row;
 }
 
 /** Neue Mails eines Postfachs abholen (seit der zuletzt übernommenen UID). */
@@ -148,11 +188,21 @@ export async function fetchMailbox(sql: Sql, a: MailAccount) {
       const uids = ((await client.search({ uid: `${lastUid + 1}:*` }, { uid: true })) || [])
         .filter((u) => u > lastUid).sort((x, y) => x - y).slice(0, MAX_PER_RUN);
       for (const uid of uids) {
-        const msg = await client.fetchOne(String(uid), { source: true, size: true }, { uid: true });
+        const ref = { folder: a.folder, uidvalidity: validity, uid };
+        const msg = await client.fetchOne(String(uid), { source: true, size: true, envelope: true }, { uid: true });
         if (msg && msg.source && (msg.size ?? msg.source.length) <= MAX_MAIL_BYTES) {
-          const id = await importRaw(sql, a, msg.source, `${validity}-${uid}`, { folder: a.folder, uidvalidity: validity, uid });
-          if (id) imported++;
+          try {
+            const id = await importRaw(sql, a, msg.source, `${validity}-${uid}`, ref);
+            if (id) imported++;
+          } catch {
+            // Eine fehlerhafte Mail darf den Abruf nicht dauerhaft blockieren: Hinweis ablegen und weitermachen.
+            if (await importPlaceholder(sql, a, msg.envelope, `${validity}-${uid}`, ref,
+              'Diese E-Mail konnte nicht gelesen werden. Bitte im Mailprogramm ansehen.')) imported++;
+          }
           await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }).catch(() => {});
+        } else if (msg) {
+          if (await importPlaceholder(sql, a, msg.envelope, `${validity}-${uid}`, ref,
+            'Diese E-Mail ist größer als 30 MB und wurde nicht übernommen. Bitte im Mailprogramm ansehen.')) imported++;
         }
         lastUid = uid;
         await sql`UPDATE mail_accounts SET last_uid = ${lastUid} WHERE user_id = ${a.userId}`;

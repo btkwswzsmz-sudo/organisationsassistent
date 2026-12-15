@@ -11,9 +11,9 @@ export interface AiProvider {
   summaryModel?: string;
   /** Modell fürs gesprochene Gespräch (AI_MODEL_CHAT, sonst wie model) – schneller antwortend. */
   chatModel?: string;
-  create(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>, opts?: { model?: string }): Promise<Anthropic.Message>;
+  create(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>, opts?: { model?: string; signal?: AbortSignal }): Promise<Anthropic.Message>;
   /** Wie create, liefert den Text aber schon während des Schreibens (für sofortiges Vorlesen). */
-  stream?(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>, opts: { model?: string }, onText: (delta: string) => void): Promise<Anthropic.Message>;
+  stream?(params: Omit<Anthropic.MessageCreateParamsNonStreaming, 'model'>, opts: { model?: string; signal?: AbortSignal }, onText: (delta: string) => void): Promise<Anthropic.Message>;
 }
 
 /**
@@ -34,9 +34,9 @@ export async function providerFromEnv(env = process.env): Promise<AiProvider | n
     model,
     summaryModel: env.AI_MODEL_SUMMARY ?? model,
     chatModel: env.AI_MODEL_CHAT ?? model,
-    create: (params, opts) => client.messages.create({ ...params, model: opts?.model ?? model }),
+    create: (params, opts) => client.messages.create({ ...params, model: opts?.model ?? model }, { signal: opts?.signal }),
     stream: (params, opts, onText) => {
-      const s = client.messages.stream({ ...params, model: opts.model ?? model } as never);
+      const s = client.messages.stream({ ...params, model: opts.model ?? model } as never, { signal: opts.signal });
       s.on('text', (d: string) => onText(d));
       return s.finalMessage();
     },

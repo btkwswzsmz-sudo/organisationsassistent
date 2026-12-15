@@ -7,7 +7,7 @@ import { HttpError } from '../errors.js';
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
 /** Text für ICS maskieren (RFC 5545) und lange Zeilen falten. */
-const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 function fold(line: string) {
   const out: string[] = [];
   let rest = line;

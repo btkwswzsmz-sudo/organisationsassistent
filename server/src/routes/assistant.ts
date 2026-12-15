@@ -59,7 +59,7 @@ export async function assistantRoutes(app: FastifyInstance, opts: { provider: Ai
 
   /** Nachricht senden, KI antworten lassen und den Verlauf erst nach Erfolg speichern (nie halb). */
   async function send(req: FastifyRequest, id: string, modelText: string, displayText: string, title?: string,
-    opts: { onText?: (delta: string) => void; model?: string } = {}) {
+    opts: { onText?: (delta: string) => void; model?: string; signal?: AbortSignal } = {}) {
     if (!provider) throw new HttpError(503, 'ai_disabled', 'Die Assistentin ist noch nicht eingerichtet. Die App funktioniert ohne sie normal weiter.');
     const conv = await loadConversation(sql, id, req.user.id);
     await assertAiBudget(sql, req.user.id);
@@ -120,10 +120,14 @@ export async function assistantRoutes(app: FastifyInstance, opts: { provider: Ai
       'x-accel-buffering': 'no', 'x-content-type-options': 'nosniff', connection: 'keep-alive',
     });
     const write = (o: unknown) => { if (!raw.writableEnded) raw.write(`data: ${JSON.stringify(o)}\n\n`); };
+    // Verbindung abgebrochen (App geschlossen, Netz weg): KI-Anfrage sofort beenden, damit keine Kosten weiterlaufen
+    const abort = new AbortController();
+    raw.on('close', () => { if (!raw.writableFinished) abort.abort(); });
     try {
       const r = await send(req, id, modelText, body.text, undefined, {
         onText: (d) => write({ t: 'delta', text: d }),
         model: body.voice ? provider.chatModel : undefined,
+        signal: abort.signal,
       });
       write({ t: 'done', ...r });
     } catch (err) {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.13.1 – 15.12.2026 (Korrekturen aus der Code-Prüfung)
+- Anzeige: Bei Fristen stand „Verbindliche verbindliche Frist“; jetzt „Verbindliche Frist“ bzw. „Rechtliche Frist“ /
+  „Vertragliche Frist“ (Hinweis Norman)
+- E-Mail-Abruf: eine fehlerhafte oder zu große Mail blockiert den Abruf nicht mehr; sie erscheint als Hinweis im
+  E-Mail-Eingang. Null-Zeichen in Mails werden entfernt
+- E-Mail: zwei gleichzeitige Klicks ordnen eine Mail nie doppelt zu; der Mailtext liegt nach dem Zuordnen nur noch im
+  Eintrag (Löschen des Eintrags löscht ihn wirklich); offene Löschaufträge gelten nur für das bisherige Postfach;
+  Mailserver im eigenen Netz sind gesperrt, Fehlermeldungen ohne technische Details
+- Kalender-Abo: der geheime Schlüssel im Link steht nicht mehr im Server-Protokoll; Semikolons in Titeln werden
+  korrekt maskiert
+- Aufgabenliste: Reihenfolge gehört jeder Person selbst (Migration 013). Neue Aufgaben, auch von der Assistentin,
+  aus dem Eingangskorb oder aus einer E-Mail, stehen oben; Ziehen landet immer an der gewählten Stelle
+- Erinnerungen: Teilaufgaben mit eigenem Termin innerhalb einer Aufgabe erinnern wieder per Push (nicht doppelt zur
+  Wiedervorlage); Links in Fristerinnerungen öffnen die Aufgabe
+- Gemeinsame Bereiche: Anhänge noch nicht zugeordneter E-Mails sieht nur die Person, deren Postfach es ist
+  (auch nicht im Datenexport anderer); Verschieben eines Anhangs in eine andere Aufgabe löst ihn vom alten Eintrag
+- Neuer Eintrag: scheitert nur der Anhang, lädt „Speichern“ nur den Anhang erneut, statt den Eintrag doppelt anzulegen
+- Gesprächsmodus: wird die Verbindung getrennt, bricht die KI-Anfrage sofort ab (keine unnötigen Kosten)
+
 ## 0.13.0 – 15.12.2026 (Assistentin: freihändiger Gesprächsmodus)
 - Knopf „Gespräch (freihändig)“: die App erkennt selbst, wann du anfängst und aufhörst zu sprechen (Lautstärke,
   läuft nur auf dem Gerät), schickt den Satz ab, liest die Antwort vor und hört danach wieder zu

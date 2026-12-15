@@ -88,12 +88,11 @@ export async function caseRoutes(app: FastifyInstance) {
     const row = await sql.begin(async (tx) => {
       const [c] = await tx`
         INSERT INTO cases (workspace_id, title, description, category, tags, priority, responsible_user_id, created_by,
-                           follow_up_at, follow_up_kind, follow_up_note, sort_key)
+                           follow_up_at, follow_up_kind, follow_up_note)
         VALUES (${body.workspaceId}, ${body.title}, ${body.description}, ${body.category}, ${body.tags},
                 ${body.priority}, ${body.responsibleUserId ?? req.user.id}, ${req.user.id},
                 ${body.followUpAt ?? null}, ${body.followUpAt ? (body.followUpKind ?? 'abarbeiten') : (body.followUpKind ?? null)},
-                ${body.followUpNote},
-                (SELECT coalesce(min(sort_key), 1024) - 1024 FROM cases))
+                ${body.followUpNote})
         RETURNING *`;
       await recordChange(tx as never, {
         workspaceId: body.workspaceId, entityType: 'case', entityId: c.id, caseId: c.id, action: 'create',

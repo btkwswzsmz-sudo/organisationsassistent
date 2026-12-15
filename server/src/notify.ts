@@ -86,16 +86,18 @@ export async function generateNotifications(sql: Sql, now = new Date()) {
       AND c.follow_up_at > ${now}::timestamptz - interval '7 days'
     ON CONFLICT (user_id, dedupe_key) DO NOTHING`;
 
-  // Fällige Aufgaben ohne To-do (z. B. aus älteren Daten); Aufgaben in To-dos erinnern über die Wiedervorlage des To-dos
+  // Fällige Teilaufgaben. Fällt der Termin genau auf die Wiedervorlage ihrer Aufgabe, erinnert schon diese
+  // (keine doppelte Nachricht). Alle anderen Termine erinnern weiter selbst (Prüfung 15.12.2026).
   await sql`
     INSERT INTO notifications (user_id, workspace_id, kind, task_id, title, url, dedupe_key, next_send_at)
-    SELECT r.uid, t.workspace_id, 'faellig', t.id, t.title, CASE WHEN t.case_id IS NOT NULL THEN '/themen/' || t.case_id ELSE '/aufgaben/' || t.id END,
+    SELECT r.uid, t.workspace_id, 'faellig', t.id, t.title, CASE WHEN t.case_id IS NOT NULL THEN '/todo/' || t.case_id ELSE '/aufgaben/' || t.id END,
            'task:' || t.id || ':' || to_char(coalesce(t.follow_up_at, t.due_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI'),
            ${now}
     FROM tasks t
     CROSS JOIN LATERAL (SELECT coalesce(t.assignee_user_id, t.created_by) AS uid) r
     JOIN memberships m ON m.workspace_id = t.workspace_id AND m.user_id = r.uid
-    WHERE t.status NOT IN ('erledigt', 'nicht_erforderlich') AND t.case_id IS NULL
+    WHERE t.status NOT IN ('erledigt', 'nicht_erforderlich')
+      AND NOT EXISTS (SELECT 1 FROM cases c WHERE c.id = t.case_id AND c.follow_up_at = coalesce(t.follow_up_at, t.due_at))
       AND coalesce((t.notify->>'enabled')::boolean, true)
       AND coalesce(t.follow_up_at, t.due_at) <= ${now}
       AND coalesce(t.follow_up_at, t.due_at) > ${now}::timestamptz - interval '7 days'
@@ -105,7 +107,7 @@ export async function generateNotifications(sql: Sql, now = new Date()) {
   for (const days of [3, 1]) {
     await sql`
       INSERT INTO notifications (user_id, workspace_id, kind, task_id, title, url, dedupe_key, next_send_at)
-      SELECT r.uid, t.workspace_id, 'frist', t.id, 'Frist: ' || t.title, CASE WHEN t.case_id IS NOT NULL THEN '/themen/' || t.case_id ELSE '/aufgaben/' || t.id END,
+      SELECT r.uid, t.workspace_id, 'frist', t.id, 'Frist: ' || t.title, CASE WHEN t.case_id IS NOT NULL THEN '/todo/' || t.case_id ELSE '/aufgaben/' || t.id END,
              'frist:' || t.id || ':' || to_char(t.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI') || ':' || ${days}::text,
              ${now}
       FROM tasks t
