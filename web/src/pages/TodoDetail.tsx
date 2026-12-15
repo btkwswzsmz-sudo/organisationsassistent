@@ -267,7 +267,7 @@ function Timeline({ notes, docs }: { notes: Entry[]; docs: Doc[] }) {
           const att = docs.filter((d) => d.noteId === n.id);
           return (
             <li key={n.id} className="timeline-item">
-              <div className="meta"><strong>{formatFull(n.createdAt)}</strong> · {n.author}{n.taskTitle && <> · zu „{n.taskTitle}“</>}</div>
+              <div className="meta"><strong>{formatFull(n.createdAt)}</strong> · {n.author}{n.taskTitle && <> · zu „{n.taskTitle}“</>}{n.kind === 'email' && <> · <span className="badge info">E-Mail</span></>}</div>
               <div className="entry-body">{n.body}</div>
               {att.length > 0 && (
                 <ul className="list attach-list">

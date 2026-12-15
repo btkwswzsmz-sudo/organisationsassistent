@@ -1,6 +1,6 @@
-# Status (15.12.2026, Version 0.11.0)
+# Status (15.12.2026, Version 0.12.0)
 
-## Implementiert und automatisiert getestet (66 API-Tests, alle grün)
+## Implementiert und automatisiert getestet (70 API-Tests grün, dazu 1 Test gegen echten IMAP-Server mit `MAIL_TEST_IMAP`)
 
 ## Umbau auf To-do-Liste (Wunsch vom 15.12.2026, 5 Etappen)
 - ✅ Etappe 1: Startseite = To-do-Liste (nur Überschriften, per Ziehen sortierbar, Maus/Finger/Pfeiltasten),
@@ -19,7 +19,10 @@
 - ✅ Etappe 4: KI-Zusammenfassung (mit/ohne Anhänge, gespeichert), Durchsprache 3/7/10/14 Tage mit Themenwahl
   (v0.10.0, mit KI-Attrappe getestet; echte KI wartet auf AWS-Freischaltung)
 - ✅ Etappe 5, Teil 1: Kalender-Abo (ICS), neutral oder mit Titeln (v0.11.0)
-- ○ Etappe 5, Teil 2: E-Mail – braucht Entscheidung (Postfach, Weg: Weiterleiten an eigene Adresse oder IMAP)
+- ✅ Etappe 5, Teil 2: E-Mail-Eingang per IMAP aus eigenem Ablage-Postfach (Entscheidung Norman 15.12.: eigene
+  Domain, eigenes Postfach), Zuordnung nur per Hand (v0.12.0, getestet mit lokalem Dovecot). Beim Einspielen
+  `MAIL_SECRET_KEY` erzeugen (docs/DEPLOYMENT.md). Zugangsdaten gibt Norman selbst in der App ein.
+- Server läuft noch mit 0.7.0; 0.8.0–0.12.0 warten auf Normans „ja, einspielen“.
 
 ## Etappe 4 (in Arbeit)
 - ✅ Assistentin (Text + Spracheingabe + Vorlesen), Vorschläge nur mit Freigabe, Tagesgrenze. Getestet mit einer

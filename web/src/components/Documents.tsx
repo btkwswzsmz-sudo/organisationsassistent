@@ -16,7 +16,7 @@ export const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(
 export const kind = (m: string) =>
   m === 'application/pdf' ? 'PDF' : m.startsWith('image/') ? 'Bild' : m.startsWith('audio/') ? 'Audio' :
   m.startsWith('video/') ? 'Video' : m.includes('word') || m === 'application/msword' ? 'Word' :
-  m.includes('sheet') ? 'Tabelle' : m.startsWith('text/') ? 'Text' : 'Datei';
+  m.includes('sheet') ? 'Tabelle' : m === 'message/rfc822' ? 'E-Mail' : m.startsWith('text/') ? 'Text' : 'Datei';
 
 /** Dokumente eines Vorgangs: hochladen, ansehen, herunterladen, umbenennen, kategorisieren, löschen. */
 export function DocumentSection({ workspaceId, caseId, docs, canEdit }: { workspaceId: string; caseId: string; docs: Doc[]; canEdit: boolean }) {

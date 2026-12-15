@@ -133,6 +133,8 @@ export async function privacyRoutes(app: FastifyInstance) {
       aufgaben: strip(await inWs('tasks')),
       notizen: strip(await inWs('notes')),
       zusammenfassungen: await inWs('case_summaries'),
+      emailPostfach: (await sql`SELECT host, port, username, folder, created_at FROM mail_accounts WHERE user_id = ${uid}`)[0] ?? null,
+      emailEingang: await sql`SELECT id, from_addr, to_addr, subject, sent_at, body, status, case_id, created_at FROM mail_messages WHERE user_id = ${uid}`,
       ansprechpartner: strip(await inWs('contacts')),
       eingangskorb: await inWs('inbox_items'),
       dokumente: strip(await sql`SELECT id, workspace_id, case_id, task_id, name, category, mime_type, size_bytes, scan_status,
@@ -174,7 +176,12 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx`UPDATE tasks SET assignee_user_id = NULL WHERE assignee_user_id = ${uid}`;
       await tx`UPDATE cases SET responsible_user_id = NULL WHERE responsible_user_id = ${uid}`;
       await tx`DELETE FROM case_summaries WHERE created_by = ${uid}`;
-      for (const table of ['sessions', 'passkeys', 'push_subscriptions', 'notifications', 'planning_sessions', 'user_settings', 'webauthn_challenges', 'assistant_conversations', 'assistant_proposals', 'ai_usage', 'calendar_feeds']) {
+      // Nicht zugeordnete E-Mails samt Anhängen entfernen (zugeordnete sind Einträge der Aufgabe)
+      const mailDocs = await tx<{ storageKey: string }[]>`DELETE FROM documents WHERE case_id IS NULL
+        AND mail_id IN (SELECT id FROM mail_messages WHERE user_id = ${uid}) RETURNING storage_key`;
+      docs.push(...mailDocs);
+      await tx`DELETE FROM mail_messages WHERE user_id = ${uid}`;
+      for (const table of ['sessions', 'passkeys', 'push_subscriptions', 'notifications', 'planning_sessions', 'user_settings', 'webauthn_challenges', 'assistant_conversations', 'assistant_proposals', 'ai_usage', 'calendar_feeds', 'mail_accounts']) {
         await tx`DELETE FROM ${tx(table)} WHERE user_id = ${uid}`;
       }
       // Personendaten entfernen; die leere Hülle bleibt, damit Einträge in geteilten Bereichen gültig bleiben.

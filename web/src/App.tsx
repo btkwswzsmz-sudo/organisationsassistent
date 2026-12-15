@@ -5,7 +5,7 @@ import { api, ApiError, type User } from './api';
 import { Dialog } from './components/Dialog';
 import { AppProvider, useApp } from './context';
 import { QuickCapture } from './components/QuickCapture';
-import { IconAssistant, IconCheck, IconClock, IconFolder, IconInbox, IconMore, IconPlan, IconPlus, IconSearch, IconToday, IconUsers, IconHourglass } from './icons';
+import { IconAssistant, IconCheck, IconClock, IconFolder, IconInbox, IconMore, IconPlan, IconPlus, IconSearch, IconToday, IconUsers, IconHourglass, IconMail } from './icons';
 import { LoginPage } from './pages/Login';
 import { TodayPage } from './pages/Today';
 import { CasesPage } from './pages/Cases';
@@ -23,6 +23,7 @@ import { AssistantPage, ConversationPage } from './pages/Assistant';
 import { ArchivePage, NewTodoDialog, TodoListPage } from './pages/Todos';
 import { TodoDetailPage } from './pages/TodoDetail';
 import { OverviewPage } from './pages/Overview';
+import { MailInboxPage, useMailCount } from './pages/Mail';
 import { applyTheme } from './theme';
 
 const USER_KEY = 'orga:user';
@@ -101,6 +102,7 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
   const [newTodo, setNewTodo] = useState(false);
   const { workspaces, scope, setScope } = useApp();
   const online = useOnline();
+  const mailCount = useMailCount();
   const [sessionExpired, setSessionExpired] = useState(false);
   useEffect(() => {
     const h = () => setSessionExpired(true);
@@ -120,6 +122,7 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
         {mainNav.map(([to, label, Icon]) => (
           <NavLink key={to} to={to} end={to === '/'}><Icon /> {label}</NavLink>
         ))}
+        <NavLink to="/post"><IconMail /> E-Mail-Eingang{mailCount.data?.neu ? <span className="badge info nav-count">{mailCount.data.neu}</span> : null}</NavLink>
         <div className="sep" />
         {extraNav.map(([to, label, Icon]) => <NavLink key={to} to={to}><Icon /> {label}</NavLink>)}
         <NavLink to="/mehr"><IconMore /> Mehr</NavLink>
@@ -158,6 +161,7 @@ function Shell({ serverUnreachable, onRetry }: { serverUnreachable: boolean; onR
           <Route path="/themen/:id/details" element={<CaseDetailPage />} />
           <Route path="/aufgaben/:id" element={<TaskDetailPage />} />
           <Route path="/eingang" element={<InboxPage />} />
+          <Route path="/post" element={<MailInboxPage />} />
           <Route path="/warteliste" element={<WaitingPage />} />
           <Route path="/kontakte" element={<ContactsPage />} />
           <Route path="/kontakte/:id" element={<ContactDetailPage />} />

@@ -63,6 +63,21 @@ Ab 0.9.0 wird whisper.cpp mit AVX2/FMA gebaut und das Modell bleibt in einem lok
 Audio wird nur kurz im Container verarbeitet und sofort gelöscht. Schnelleres, ungenaueres Modell:
 `deploy/setup-speech.sh base`.
 
+## E-Mail-Abruf (ab 0.12.0)
+
+Einmalig einen Schlüssel für die verschlüsselte Ablage der Postfach-Passwörter erzeugen und neu starten:
+
+```
+cd /opt/organisationsassistent/deploy
+grep -q '^MAIL_SECRET_KEY=' .env || echo "MAIL_SECRET_KEY=$(openssl rand -base64 32)" >> .env
+docker compose up -d
+```
+
+Der Schlüssel steht nur in `deploy/.env`, nicht in der Datenbank. Ohne ihn ist der E-Mail-Abruf aus (die App
+zeigt das unter „Mehr“ an). Wird er geändert, muss das Postfach-Passwort in der App neu eingegeben werden.
+Das Postfach selbst richtet die Person in der App unter „Mehr → E-Mail-Postfach“ ein (IMAP mit TLS, Port 993).
+Die App liest nur, markiert als gelesen und löscht nie etwas im Postfach. Abruf alle `MAIL_CHECK_MINUTES` (Standard 5).
+
 ## Bekannte Grenzen
 
 - Virenscan (ClamAV) ist noch nicht aktiv; braucht ca. 1–1,5 GB RAM zusätzlich, eigene Freigabe.

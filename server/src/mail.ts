@@ -1,0 +1,192 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { ImapFlow } from 'imapflow';
+import { simpleParser, type ParsedMail } from 'mailparser';
+import type { Sql } from './db.js';
+import { detectType, extractText, htmlToText, scan } from './filecheck.js';
+import { localStore } from './storage.js';
+
+/**
+ * E-Mail-Abruf (Etappe 5, Teil 2): liest ein eigenes Postfach per IMAP (nur lesend, markiert als gelesen,
+ * löscht nichts) und legt neue Mails im „E-Mail-Eingang“ der App ab. Die Person entscheidet je Mail,
+ * ob sie Eintrag einer Aufgabe, neue Aufgabe oder verworfen wird.
+ */
+
+// ---------- Passwort verschlüsseln (AES-256-GCM, Schlüssel nur in der Umgebung) ----------
+function key(): Buffer | null {
+  const k = process.env.MAIL_SECRET_KEY;
+  if (!k) return null;
+  return createHash('sha256').update(k).digest(); // beliebig lange Zeichenkette → 32 Byte
+}
+export const mailConfigured = () => !!key();
+
+export function encryptSecret(plain: string): string {
+  const k = key();
+  if (!k) throw new Error('MAIL_SECRET_KEY fehlt');
+  const iv = randomBytes(12);
+  const c = createCipheriv('aes-256-gcm', k, iv);
+  const enc = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
+  return ['v1', iv.toString('base64'), c.getAuthTag().toString('base64'), enc.toString('base64')].join(':');
+}
+export function decryptSecret(stored: string): string {
+  const k = key();
+  if (!k) throw new Error('MAIL_SECRET_KEY fehlt');
+  const [v, iv, tag, enc] = stored.split(':');
+  if (v !== 'v1') throw new Error('Unbekanntes Format');
+  const d = createDecipheriv('aes-256-gcm', k, Buffer.from(iv, 'base64'));
+  d.setAuthTag(Buffer.from(tag, 'base64'));
+  return Buffer.concat([d.update(Buffer.from(enc, 'base64')), d.final()]).toString('utf8');
+}
+
+export interface MailAccount {
+  userId: string; workspaceId: string; host: string; port: number; secure: boolean; username: string;
+  passwordEnc: string; folder: string; uidvalidity: string | null; lastUid: string;
+}
+
+const MAX_MAIL_BYTES = 30 * 1024 * 1024;
+const MAX_PER_RUN = 50;
+
+export function imapClient(a: { host: string; port: number; secure: boolean; username: string; password: string }) {
+  return new ImapFlow({
+    host: a.host, port: a.port, secure: a.secure, auth: { user: a.username, pass: a.password },
+    logger: false, socketTimeout: 60_000, connectionTimeout: 20_000,
+    tls: { rejectUnauthorized: process.env.MAIL_TLS_INSECURE !== '1' }, // nur für lokale Tests abschaltbar
+  });
+}
+
+/** Verbindung testen (beim Speichern der Zugangsdaten). Liefert null oder eine verständliche Fehlermeldung. */
+export async function testConnection(a: { host: string; port: number; secure: boolean; username: string; password: string; folder: string }) {
+  const client = imapClient(a);
+  try {
+    await client.connect();
+    const box = await client.mailboxOpen(a.folder, { readOnly: true });
+    return { ok: true as const, messages: box.exists };
+  } catch (e) {
+    const err = e as { authenticationFailed?: boolean; code?: string; message?: string };
+    const msg = err.authenticationFailed ? 'Anmeldung am Postfach fehlgeschlagen – Benutzername oder Passwort prüfen'
+      : err.code === 'ENOTFOUND' ? 'Mailserver nicht gefunden – Adresse prüfen'
+      : err.code === 'ECONNREFUSED' || err.code === 'ETIMEDOUT' ? 'Mailserver nicht erreichbar – Adresse und Port prüfen'
+      : `Verbindung fehlgeschlagen: ${err.message ?? 'unbekannter Fehler'}`;
+    return { ok: false as const, error: msg };
+  } finally {
+    await client.logout().catch(() => client.close());
+  }
+}
+
+const fmtAddr = (a: ParsedMail['from']) =>
+  (a?.value ?? []).map((v) => (v.name ? `${v.name} <${v.address ?? ''}>` : v.address ?? '')).join(', ');
+
+/** Eine Rohmail übernehmen: Text, Anhänge (geprüft) und die Originalmail (.eml) speichern. */
+export async function importRaw(sql: Sql, account: { userId: string; workspaceId: string }, raw: Buffer, fallbackId: string) {
+  const m: ParsedMail = await simpleParser(raw);
+  const messageId = (m.messageId ?? '').trim() || `<${fallbackId}@ohne-id>`;
+  const [exists] = await sql`SELECT 1 FROM mail_messages WHERE user_id = ${account.userId} AND message_id = ${messageId}`;
+  if (exists) return null;
+  const body = (m.text?.trim() || htmlToText(String(m.html || ''))).slice(0, 200_000);
+  const files: Array<{ name: string; data: Buffer; mime: string; status: string; text: string }> = [];
+  const skipped: string[] = [];
+  for (const att of m.attachments ?? []) {
+    if (att.related && att.contentDisposition !== 'attachment') continue; // eingebettete Logos o. Ä.
+    const name = (att.filename || 'Anhang').slice(0, 200);
+    try {
+      const mime = await detectType(att.content, name);
+      const status = await scan(att.content);
+      if (status === 'infiziert') { skipped.push(`„${name}“ wurde als Schadsoftware erkannt und nicht übernommen`); continue; }
+      files.push({ name, data: att.content, mime, status, text: await extractText(att.content, mime) });
+    } catch {
+      skipped.push(`„${name}“ hat einen nicht unterstützten Dateityp und wurde nicht übernommen`);
+    }
+  }
+  const subject = (m.subject ?? '').slice(0, 500);
+  const original = { name: `E-Mail ${subject.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80).trim() || 'ohne Betreff'}.eml`, data: raw, mime: 'message/rfc822', status: await scan(raw), text: '' };
+  const stored: string[] = [];
+  try {
+    return await sql.begin(async (tx) => {
+      const [row] = await tx<{ id: string }[]>`
+        INSERT INTO mail_messages (user_id, workspace_id, message_id, from_addr, to_addr, subject, sent_at, body, skipped)
+        VALUES (${account.userId}, ${account.workspaceId}, ${messageId}, ${fmtAddr(m.from).slice(0, 500)},
+          ${(Array.isArray(m.to) ? m.to.map((t) => t.text).join(', ') : m.to?.text ?? '').slice(0, 1000)},
+          ${subject}, ${m.date ?? null}, ${body}, ${skipped.join('\n')})
+        ON CONFLICT (user_id, message_id) DO NOTHING RETURNING id`;
+      if (!row) return null;
+      for (const f of [...files, ...(original.status === 'infiziert' ? [] : [original])]) {
+        const k = await localStore.put(f.data);
+        stored.push(k);
+        await tx`
+          INSERT INTO documents (workspace_id, mail_id, name, original_name, category, mime_type, size_bytes, sha256, storage_key,
+            scan_status, extracted_text, uploaded_by)
+          VALUES (${account.workspaceId}, ${row.id}, ${f.name}, ${f.name}, 'E-Mail', ${f.mime}, ${f.data.length},
+            ${createHash('sha256').update(f.data).digest('hex')}, ${k}, ${f.status}, ${f.text}, ${account.userId})`;
+      }
+      return row.id;
+    });
+  } catch (e) {
+    for (const k of stored) await localStore.remove(k).catch(() => {});
+    throw e;
+  }
+}
+
+/** Neue Mails eines Postfachs abholen (seit der zuletzt übernommenen UID). */
+export async function fetchMailbox(sql: Sql, a: MailAccount) {
+  const client = imapClient({ ...a, password: decryptSecret(a.passwordEnc) });
+  let imported = 0;
+  await sql`UPDATE mail_accounts SET last_check_at = now() WHERE user_id = ${a.userId}`;
+  try {
+    await client.connect();
+    const lock = await client.getMailboxLock(a.folder);
+    try {
+      const box = client.mailbox as { uidValidity: bigint; uidNext: number };
+      const validity = String(box.uidValidity);
+      let lastUid = a.uidvalidity === validity ? Number(a.lastUid) : 0;
+      if (a.uidvalidity !== validity) {
+        // Erster Abruf oder Postfach neu angelegt: alles übernehmen (Doppelte verhindert die Message-ID)
+        await sql`UPDATE mail_accounts SET uidvalidity = ${validity}, last_uid = 0 WHERE user_id = ${a.userId}`;
+      }
+      const uids = ((await client.search({ uid: `${lastUid + 1}:*` }, { uid: true })) || [])
+        .filter((u) => u > lastUid).sort((x, y) => x - y).slice(0, MAX_PER_RUN);
+      for (const uid of uids) {
+        const msg = await client.fetchOne(String(uid), { source: true, size: true }, { uid: true });
+        if (msg && msg.source && (msg.size ?? msg.source.length) <= MAX_MAIL_BYTES) {
+          const id = await importRaw(sql, a, msg.source, `${validity}-${uid}`);
+          if (id) imported++;
+          await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }).catch(() => {});
+        }
+        lastUid = uid;
+        await sql`UPDATE mail_accounts SET last_uid = ${lastUid} WHERE user_id = ${a.userId}`;
+      }
+    } finally {
+      lock.release();
+    }
+    await sql`UPDATE mail_accounts SET last_ok_at = now(), last_error = NULL WHERE user_id = ${a.userId}`;
+  } catch (e) {
+    const err = e as { authenticationFailed?: boolean; message?: string };
+    const msg = err.authenticationFailed ? 'Anmeldung am Postfach fehlgeschlagen' : `Abruf fehlgeschlagen: ${err.message ?? 'unbekannt'}`;
+    await sql`UPDATE mail_accounts SET last_error = ${msg} WHERE user_id = ${a.userId}`;
+    throw e;
+  } finally {
+    await client.logout().catch(() => client.close());
+  }
+  return imported;
+}
+
+/** Alle eingerichteten Postfächer abrufen (Hintergrunddienst, alle paar Minuten). */
+export async function fetchAllMailboxes(sql: Sql, log?: { warn: (o: unknown, m: string) => void }) {
+  if (!mailConfigured()) return;
+  const accounts = await sql<MailAccount[]>`SELECT * FROM mail_accounts WHERE enabled`;
+  for (const a of accounts) {
+    try { await fetchMailbox(sql, a); } catch (e) { log?.warn({ user: a.userId, err: (e as Error).message }, 'E-Mail-Abruf fehlgeschlagen'); }
+  }
+}
+
+export function startMailService(sql: Sql, log: { warn: (o: unknown, m: string) => void }) {
+  const minutes = Math.max(1, Number(process.env.MAIL_CHECK_MINUTES ?? 5));
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try { await fetchAllMailboxes(sql, log); } finally { running = false; }
+  };
+  const t = setInterval(tick, minutes * 60_000);
+  t.unref();
+  setTimeout(tick, 30_000).unref();
+  return () => clearInterval(t);
+}

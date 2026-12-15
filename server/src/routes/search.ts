@@ -34,7 +34,7 @@ export async function searchRoutes(app: FastifyInstance) {
         SELECT 'document', d.id, d.name, d.case_id, d.workspace_id, NULL,
           ts_headline('german', left(d.extracted_text, 20000), query.tsq, 'MaxWords=20, MinWords=5'),
           ts_rank(d.search, query.tsq) + (CASE WHEN d.name ILIKE ${like} THEN 1 ELSE 0 END)
-        FROM documents d, query WHERE d.workspace_id = ANY(${ws}::uuid[]) AND (d.search @@ query.tsq OR d.name ILIKE ${like})
+        FROM documents d, query WHERE d.workspace_id = ANY(${ws}::uuid[]) AND (d.mail_id IS NULL OR d.case_id IS NOT NULL) AND (d.search @@ query.tsq OR d.name ILIKE ${like})
         UNION ALL
         SELECT 'contact', k.id, k.name, NULL, k.workspace_id, NULL, k.organisation,
           ts_rank(k.search, query.tsq) + (CASE WHEN k.name ILIKE ${like} THEN 1 ELSE 0 END)

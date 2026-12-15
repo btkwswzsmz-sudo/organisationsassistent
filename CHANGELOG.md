@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.0 – 15.12.2026 (Umbau, Etappe 5 Teil 2: E-Mail-Eingang)
+- Eigenes Ablage-Postfach (z. B. ablage@eigene-domain.de) unter „Mehr → E-Mail-Postfach“ einrichten; die Verbindung
+  wird beim Speichern geprüft, das Passwort verschlüsselt gespeichert (AES-256-GCM, Schlüssel nur in `deploy/.env`)
+  und nie wieder angezeigt; Vorlagen für gängige Anbieter
+- Abruf alle 5 Minuten oder auf Knopfdruck; nur lesen, als gelesen markieren, im Postfach wird nichts gelöscht
+- Neue Seite „E-Mail-Eingang“: je Mail „Zu Aufgabe hinzufügen“ (passende Aufgaben oben, mit Suche), „Als neue
+  Aufgabe“ oder „Verwerfen“; nichts wird automatisch zugeordnet
+- Zugeordnete Mail wird ein datierter Dokumentationseintrag (Absender, Betreff, Text) mit ihren Anhängen und der
+  Originalmail (.eml) fest am Eintrag; Anhänge werden wie Uploads geprüft (Typ, Virenscan), unzulässige nicht übernommen
+- Hinweis „neue E-Mails“ über der Aufgabenliste; Datenexport und Kontolöschung berücksichtigen E-Mails
+- Manuelles Anhängen von Dateien je Eintrag („Anhang“ im neuen Eintrag) bleibt unverändert
+
 ## 0.11.0 – 15.12.2026 (Umbau, Etappe 5 Teil 1: Kalender-Abo)
 - Wiedervorlagen und verbindliche Fristen als abonnierbarer Kalender (iPhone, Mac, Outlook, Google), stündlich
   aktualisiert; Fristen mit Erinnerung 3 Tage und 1 Tag vorher; Tipp auf den Termin öffnet die Aufgabe

@@ -29,7 +29,7 @@ export async function documentRoutes(app: FastifyInstance) {
     return sql`
       SELECT ${DOC_COLUMNS(sql)}, c.title AS case_title
       FROM documents d JOIN users u ON u.id = d.uploaded_by LEFT JOIN cases c ON c.id = d.case_id
-      WHERE d.workspace_id = ANY(${ws}::uuid[]) ${q.caseId ? sql`AND d.case_id = ${q.caseId}` : sql``}
+      WHERE d.workspace_id = ANY(${ws}::uuid[]) AND (d.mail_id IS NULL OR d.case_id IS NOT NULL) ${q.caseId ? sql`AND d.case_id = ${q.caseId}` : sql``}
       ORDER BY d.created_at DESC LIMIT 500`;
   });
 

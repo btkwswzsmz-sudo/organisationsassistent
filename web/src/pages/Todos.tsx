@@ -8,6 +8,7 @@ import { Dialog } from '../components/Dialog';
 import { MicButton } from '../components/MicButton';
 import { IconPlus } from '../icons';
 import { motivation, useOverview } from './Overview';
+import { useMailCount } from './Mail';
 
 export function useTodos(status: 'offen' | 'archiv' = 'offen') {
   const { scopeParam } = useApp();
@@ -58,6 +59,7 @@ export function TodoListPage() {
   const due = order.filter((t) => isOverdue(t.followUpAt)).length;
   const ov = useOverview();
   const m = ov.data ? motivation(ov.data) : null;
+  const mail = useMailCount();
   return (
     <>
       <div className="row" style={{ alignItems: 'baseline', justifyContent: 'space-between' }}>
@@ -68,6 +70,7 @@ export function TodoListPage() {
           <span className="badge info">Überblick ›</span>
         </Link>
       </div>
+      {!!mail.data?.neu && <Link to="/post" className="alert info mail-hint">{mail.data.neu === 1 ? '1 neue E-Mail' : `${mail.data.neu} neue E-Mails`} im E-Mail-Eingang – jetzt zuordnen ›</Link>}
       {m && <p className={'motivation' + (m.warn ? ' warn' : '')}>{m.text}</p>}
       <form className="row todo-add" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <label className="grow"><span className="sr-only">Neue Aufgabe</span>

@@ -298,3 +298,14 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 .topic-line .meta { display: inline-flex; margin-left: 4px; }
 .summary-card .summary-text { white-space: pre-wrap; }
 @media (max-width: 600px) { .title-input { font-size: 1.3rem; } }
+
+/* E-Mail-Eingang */
+.mail-hint { display: block; text-decoration: none; margin: 0 0 10px; }
+.mail-subject { margin: 4px 0 6px; font-size: 1.05rem; overflow-wrap: anywhere; }
+.mail-card .entry-body { max-height: none; }
+.linkbtn { background: none; border: 0; padding: 4px 0; color: var(--accent, #2563eb); cursor: pointer; font: inherit; text-decoration: underline; }
+.pick-list { max-height: 50dvh; overflow: auto; margin-top: 8px; }
+.pick-item { display: block; width: 100%; text-align: left; padding: 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; margin-bottom: 6px; overflow-wrap: anywhere; }
+.pick-item:hover, .pick-item:focus-visible { border-color: var(--accent, #2563eb); }
+.warn-text { color: var(--warn, #b45309); }
+.nav-count { margin-left: auto; }

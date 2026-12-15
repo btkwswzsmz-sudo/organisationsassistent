@@ -9,6 +9,7 @@ import { useInvalidate } from '../components/TaskItem';
 import { formatFull, kindLabel, roleLabel } from '../format';
 import { deviceName, passkeysSupported, registerPasskey } from '../passkey';
 import { applyTheme, THEMES } from '../theme';
+import { MailSettings } from './Mail';
 import { currentSubscription, disablePush, enablePush, isIos, isStandalone, pushSupported } from '../push';
 
 export function MorePage() {
@@ -28,12 +29,13 @@ export function MorePage() {
     <>
       <h1>Mehr</h1>
       <ul className="list">
-        {[['/ueberblick', 'Überblick (offene Aufgaben)'], ['/suche', 'Suche'], ['/eingang', 'Eingangskorb'], ['/heute', 'Tagescockpit (bisherige Startseite)'], ['/planung', '14-Tage-Planung'], ['/themen', 'Vorgänge (bisherige Ansicht)'], ['/warteliste', 'Warteliste'], ['/kontakte', 'Ansprechpartner']].map(([to, l]) => (
+        {[['/ueberblick', 'Überblick (offene Aufgaben)'], ['/suche', 'Suche'], ['/post', 'E-Mail-Eingang'], ['/eingang', 'Eingangskorb'], ['/heute', 'Tagescockpit (bisherige Startseite)'], ['/planung', '14-Tage-Planung'], ['/themen', 'Vorgänge (bisherige Ansicht)'], ['/warteliste', 'Warteliste'], ['/kontakte', 'Ansprechpartner']].map(([to, l]) => (
           <li key={to} className="card"><Link to={to}>{l}</Link></li>
         ))}
       </ul>
       <Appearance />
       <CalendarFeed />
+      <MailSettings />
       <h2 className="section-title">
         <span>Arbeitsbereiche</span>
         <button className="btn small" onClick={() => setCreating(true)}>Neu</button>
